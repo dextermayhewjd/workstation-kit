@@ -63,24 +63,12 @@ brew install deskflow
 
 ## 三、延迟优化与排障速查
 
-### 1. 感觉鼠标发黏/卡顿怎么办？
-- **优先有线网，其次 5GHz Wi-Fi**：2.4GHz Wi-Fi + 无线网卡省电会导致 50ms+ 唤醒尖峰；实测切到 5GHz 并关闭省电后，平均延迟可从 `12.3ms`（尖峰 `58ms`）降至 `4.0ms`（抖动 `0.24ms`）。
-- 手动关闭指定 Wi-Fi 省电：
-  ```bash
-  nmcli connection modify "<WiFi名称>" 802-11-wireless.powersave 2 connection.autoconnect-priority 10
-  nmcli connection up "<WiFi名称>"
-  ```
-- 确认 **Mac 和 Linux 都连在 5GHz Wi-Fi**，且 Deskflow 已开启 `relativeMouseMoves=true`；速度微调直接在 Mac **系统设置 → 鼠标 → 跟踪速度**里调，无需改鼠标 DPI。
+详细排查与实测命令已拆分为 3 张独立备忘卡：
+- **Wi-Fi 省电 / 2.4GHz 卡顿尖峰优化**：[`../../notes/linux-wifi-latency.md`](../../notes/linux-wifi-latency.md)
+- **HHKB 透传 `Ctrl+Shift+K`（豆包输入法）与 Mac 指针手感**：[`../../notes/hhkb-mac-shortcuts.md`](../../notes/hhkb-mac-shortcuts.md)
+- **Solaar udev 权限、1.1.20 中文主机名补丁与通道编号**：[`../../notes/solaar-bluetooth-and-utf8.md`](../../notes/solaar-bluetooth-and-utf8.md)
 
-### 2. Mac 上使用 `Ctrl + Shift + K`（豆包输入法）
-- Deskflow 默认原样透传 `Ctrl` 和 `Shift`（`modifierCtrl=ctrl`、`modifierShift=shift`）。
-- 只要 Mac 端豆包输入法快捷键设为 **`⌃ Control + ⇧ Shift + K`**，焦点切到 Mac 屏幕后按 `Ctrl + Shift + K` 即可直接触发；焦点在 Linux 时触发 Linux 本机映射，互不干扰。
-- 如需适配 HHKB 的 `Cmd` 键位置，在 Linux 端 Deskflow → **Configure → 双击 Mac 屏幕**中按需互换 `Super` / `Alt`。
-
-### 3. Solaar 已知问题（1.1.20）
-- **找不到蓝牙鼠标（`/dev/hidraw*` 无权限）**：需将 `42-logitech-unify-permissions.rules` 复制到 `/etc/udev/rules.d/` 后执行 `sudo udevadm control --reload-rules && sudo udevadm trigger -s hidraw`。
-- **`solaar show` 报 `UnicodeDecodeError`（因已配对的 Mac 主机名含中文）**：运行 `python3 solaar/patch-hidpp20-utf8.py` 即可幂等修复。
-- **备用蓝牙切换规则**：`solaar/rules-home.yaml` 与 `solaar/rules-office.yaml` 为纯文本备份模板（需按需复制到 `~/.config/solaar/rules.yaml` 并在 Solaar 中将 `Forward Button` / `Back Button` 的 Diversion 设为 `Diverted`）。
+*(备用蓝牙切换规则模板见 `solaar/rules-home.yaml` 与 `solaar/rules-office.yaml`，中文补丁脚本见 `solaar/patch-hidpp20-utf8.py`。)*
 
 ---
 

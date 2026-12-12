@@ -1,44 +1,67 @@
 # Workstation Kit
 
-个人私有的跨设备工作站工具与配置集成仓库，用来沉淀平时在 **Linux（家里 / 公司）+ macOS** 之间复用的精选工具、安装脚本、配置模板与踩坑记录。
+个人私有的跨设备工作站工具与配置集成仓库，沉淀在 **Linux（家里 / 公司）+ macOS** 之间复用的工具方案、装机清单与实战排障备忘。
 
-> **设计原则**：只存放轻量纯文本配置、幂等脚本与复刻指南；不存放大体积源码包，严禁提交任何 TLS 私钥、密码、Token 或设备敏感凭证。
+> **维护原则**：小而可执行；只存轻量纯文本、幂等脚本与模板；严禁提交任何私钥、证书、密码、Token 或大体积源码包。
 
 ---
 
-## 已收录模块
+## 目录导航
 
-| 模块目录 | 适用平台 | 用途说明 |
+| 目录 / 模块 | 适用平台 | 内容说明 |
 | :--- | :--- | :--- |
-| [`tools/kvm-deskflow-solaar/`](tools/kvm-deskflow-solaar/README.md) | Linux (Ubuntu X11) + macOS | **Deskflow 软 KVM + Solaar**：用一套 HHKB Hybrid + MX Master 3S 无缝控制 Linux 主力机与 Mac，免切蓝牙、支持双向剪贴板与 `Ctrl+Shift+K` 透传，含 5GHz/Wi-Fi 省电优化与 Solaar 1.1.20 中文主机名补丁 |
+| [`tools/kvm-deskflow-solaar/`](tools/kvm-deskflow-solaar/README.md) | Linux (Ubuntu X11) + macOS | **Deskflow 软 KVM + Solaar**：一套 HHKB Hybrid + MX Master 3S 统一控制 Linux 主力机与 Mac，免切蓝牙、双向剪贴板、一键脚本与补丁 |
+| [`bootstrap/`](bootstrap/README.md) | Ubuntu / macOS | 新机初始化清单模板（含 macOS `Brewfile` 起步模板与导出命令） |
+| [`notes/`](notes/README.md) | Linux / macOS | 实战踩坑速查卡（Wi-Fi 省电高延迟、Solaar udev 与中文主机名崩溃、HHKB 跨端快捷键透传） |
 
 ---
 
-## 快速在新机器上拉取
+## 高频场景速查
 
+### 1. 公司 Linux 新机 3 分钟复刻（不碰 Solaar 源码）
 ```bash
-git clone https://github.com/dextermayhewjd/workstation-kit.git
-cd workstation-kit
-```
+git clone https://github.com/dextermayhewjd/workstation-kit.git ~/workstation-kit
+cd ~/workstation-kit/tools/kvm-deskflow-solaar
 
-然后进入对应模块目录按其 `README.md` 执行即可，例如在公司 Linux 上复刻 Deskflow：
+# 先测能否连通 Mac（能通直接用 Deskflow；内网隔离则用物理 USB 切换器）
+ping -c 5 dextermayhewdeMacBook-Pro.local
 
-```bash
-cd tools/kvm-deskflow-solaar
+# 有线网：
 ./scripts/setup-linux.sh --autostart
+
+# 若走 5GHz Wi-Fi（顺便关闭 Wi-Fi 省电）：
+./scripts/setup-linux.sh --wifi "<公司5GHz-WiFi名称>" --autostart
+```
+
+### 2. Mac 同步软件清单到本仓库（推荐在 Mac 上跑一次）
+```bash
+git clone https://github.com/dextermayhewjd/workstation-kit.git ~/workstation-kit
+cd ~/workstation-kit
+brew bundle dump --force --file=bootstrap/Brewfile
+git add bootstrap/Brewfile && git commit -m "Update macOS Brewfile" && git push
 ```
 
 ---
 
-## 目录扩展规范（后续新增工具参考）
+## 仓库结构与扩充规范
 
 ```text
 workstation-kit/
-├── README.md                     # 总索引
-├── .gitignore                    # 全局敏感文件防护
-└── tools/
-    ├── kvm-deskflow-solaar/      # 跨设备键鼠共享（Deskflow + Solaar）
-    └── <next-tool>/              # 后续工具按独立子目录存放：README.md + scripts/ + config/
+├── README.md                        # 总索引（每加一个模块在这里补一行）
+├── .gitignore                       # 防敏感文件提交（.pem/.key/.env/token 等）
+├── tools/                           # 独立工具方案：1 个工具 = 1 个独立子目录
+│   └── kvm-deskflow-solaar/         # Deskflow + Solaar 跨设备键鼠共享
+├── bootstrap/                       # 新机装机清单（Brewfile / 系统基础包）
+│   ├── README.md
+│   └── Brewfile
+└── notes/                           # 短平快的踩坑备忘卡（只记不想踩第二次的坑）
+    ├── README.md
+    ├── linux-wifi-latency.md
+    ├── solaar-bluetooth-and-utf8.md
+    └── hhkb-mac-shortcuts.md
 ```
 
-新增任何工具时，只需在 `tools/` 下新建一个独立子目录，放好 `README.md` 和脚本/配置模板，并在上方表格补一行索引即可。
+**新增内容规则**：
+1. 新工具放进 `tools/<工具名>/`，自带一份简短 `README.md` + 可重复执行的脚本/模板。
+2. 家里和公司有差异的值（IP、Wi-Fi 名、主机通道）一律通过参数或分环境模板隔离，绝不硬编码提交。
+3. 新踩的坑超过 5 分钟才定位出来的，花 1 分钟在 `notes/` 记一张卡片，避免下次重复排查。

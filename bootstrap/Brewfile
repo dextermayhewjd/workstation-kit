@@ -1,0 +1,5 @@
+# macOS Homebrew 起步清单
+# 在现有 Mac 上可运行 `brew bundle dump --force --file=bootstrap/Brewfile` 自动覆盖为完整清单。
+
+tap "deskflow/tap"
+brew "deskflow"
