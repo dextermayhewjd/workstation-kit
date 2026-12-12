@@ -1,0 +1,13 @@
+%YAML 1.3
+# 家里 Linux（当前位于鼠标通道 3）备用蓝牙切换规则：
+# - 上侧键（Forward Button）松开 -> 切换到通道 2（Mac，内部 0 起始索引为 1）
+# - 下侧键（Back Button）松开    -> 切换到通道 1（公司 Bolt 接收器，内部索引为 0）
+# 注意：使用 Deskflow 软 KVM 时日常无需触发此规则；仅作断网/备用。
+---
+- Key: [Forward Button, released]
+- Set: [9D1D91ED, change-host, 1]
+...
+---
+- Key: [Back Button, released]
+- Set: [9D1D91ED, change-host, 0]
+...

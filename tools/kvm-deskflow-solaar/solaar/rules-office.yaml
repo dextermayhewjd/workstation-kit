@@ -1,0 +1,13 @@
+%YAML 1.3
+# 公司 Linux（当前位于鼠标通道 1：Bolt 接收器）备用蓝牙切换规则：
+# - 上侧键（Forward Button）松开 -> 切换到通道 2（Mac，内部 0 起始索引为 1）
+# - 下侧键（Back Button）松开    -> 切换到通道 3（家里 Linux，内部索引为 2）
+# 注意：若公司能正常使用 Deskflow，无需启用 Solaar 切主机规则。
+---
+- Key: [Forward Button, released]
+- Set: [9D1D91ED, change-host, 1]
+...
+---
+- Key: [Back Button, released]
+- Set: [9D1D91ED, change-host, 2]
+...

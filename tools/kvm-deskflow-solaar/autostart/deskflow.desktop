@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Deskflow
+Name[zh_CN]=Deskflow
+Comment=Mouse and keyboard sharing utility
+Comment[zh_CN]=键鼠共享工具
+Exec=/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=deskflow org.deskflow.deskflow
+Icon=org.deskflow.deskflow
+Terminal=false
+Categories=Utility;
+X-Flatpak=org.deskflow.deskflow

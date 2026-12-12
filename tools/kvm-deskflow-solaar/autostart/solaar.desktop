@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Solaar
+Comment=Logitech Unifying/Bolt/Bluetooth peripherals manager
+Comment[zh_CN]=罗技设备管理器
+Exec=__SOLAAR_BIN__ --window=hide
+Icon=solaar
+StartupNotify=true
+Terminal=false
+Type=Application
+Keywords=logitech;unifying;bolt;receiver;mouse;keyboard;
+Categories=Utility;GTK;
+X-GNOME-UsesNotifications=true
