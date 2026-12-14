@@ -10,6 +10,7 @@
 
 | 目录 / 模块 | 适用平台 | 内容说明 |
 | :--- | :--- | :--- |
+| [`AGENTS.md`](AGENTS.md) + [`.agents/skills/workstation-setup/`](.agents/skills/workstation-setup/SKILL.md) | AI Agent 入口 | **Agent 自动加载的仓库规则与初始化/排障 Skill**（含硬性红线、初始化流程与故障决策表） |
 | [`bootstrap/`](bootstrap/README.md) | Ubuntu / macOS | **新机一键初始化入口**（`linux.sh`、`mac.sh` 与 macOS `Brewfile`） |
 | [`tools/kvm-deskflow-solaar/`](tools/kvm-deskflow-solaar/README.md) | Linux (Ubuntu Wayland/X11) + macOS | **Deskflow 软 KVM + 看门狗 + Hammerspoon 快捷键 + Solaar**：一套 HHKB Hybrid + MX Master 3S 统一控制 Linux 与 Mac |
 | [`tools/wayland-clip-bridge/`](tools/wayland-clip-bridge/README.md) | Ubuntu 24.04 (GNOME 46 Wayland) + macOS | **GNOME Wayland 双向剪贴板桥**：走 Xwayland GTK3、无扩展无注销，补齐 GNOME 46 `InputCapture v1` 下 Deskflow 无法同步剪贴板的限制（支持文本与 Linux→Mac PNG 截图） |
@@ -108,6 +109,11 @@ git add bootstrap/Brewfile && git commit -m "Update macOS Brewfile" && git push
 ```text
 workstation-kit/
 ├── README.md                        # 总索引与标准初始化入口
+├── AGENTS.md                        # AI Agent 入口规则与硬性红线（agy / Codex 等自动加载）
+├── .agents/
+│   └── skills/
+│       └── workstation-setup/
+│           └── SKILL.md             # 跨设备初始化与排障 Skill（自动发现）
 ├── .gitignore                       # 防敏感文件提交（.pem/.key/.env/token 等）
 ├── bootstrap/                       # 新机一键初始化脚本与装机清单
 │   ├── README.md
