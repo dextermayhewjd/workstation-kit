@@ -16,3 +16,11 @@
 - Mac 端运行零依赖 Python 脚本（`pbcopy`/`pbpaste`/`osascript`）实时双向同步文本，并支持把 Linux 截图（PNG）同步到 Mac 剪贴板。
 
 > 注：不要再顺手把 `gnome-shell-extension-appindicator` 等额外组件与 `WaylandEnable=false` 混着折腾；Ubuntu 24.04 默认已内置 `ubuntu-appindicators@ubuntu.com` 扩展。
+
+## 4. 何时可以去掉 clip-bridge（升级后复测 Deskflow 原生剪贴板）
+Deskflow 原生剪贴板需要 portal 的 `InputCapture` 达到 v2（资料称需要 GNOME 51+、libportal 0.10+，未逐条核实）。以后升级 Ubuntu / GNOME 后，先看版本：
+```bash
+busctl --user get-property org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.InputCapture version
+# 输出 u 1 → 仍不支持，继续用 clip-bridge；输出 u 2 或更高 → 在两端互相复制粘贴测试 Deskflow 原生剪贴板
+```
+原生能用后，停掉桥：`systemctl --user disable --now clip-bridge.service`，Mac 端停掉 `clip_bridge_mac.py`。
