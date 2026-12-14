@@ -20,6 +20,8 @@
 | 14 | `openssl s_client` 测 24800 报 `peer did not return a certificate` | 测试客户端没带证书 | 无害，非故障 |
 | 15 | 看门狗触发重启后 Deskflow 起不来（`status=5/NOTINSTALLED` 循环） | `flatpak run` 把应用放进独立 scope，`systemctl restart` 杀不到旧实例，新实例因单实例检测退出 | `deskflow.service` 加 `ExecStartPre/ExecStop=flatpak kill org.deskflow.deskflow` |
 | 16 | 测试时 `pkill -f "deskflow-core server"` 把自己的 shell 也杀了 | `-f` 匹配整条命令行，测试命令本身含该字符串 | 用 `pgrep -x deskflow-core` 精确匹配进程名（看门狗已改） |
+| 17 | 终端/agy 里按 `/` 变成 `?`（Shift 卡死 / Stuck Shift） | ① Deskflow GNOME Wayland Server 上游 Bug（`#9011` / `#10278`）：跨屏或按 `Ctrl+Shift+C/V` 时丢失 `Shift Up`；② 14:56 HHKB 在 `usb 1-4` 1 秒内连断重连两次；③ OpenWhispr 经 `ydotool` 虚拟键盘注入 `Ctrl+Shift+V` 与物理键盘修饰键叠加 | **应急**：左右 Shift 各按一下松开；无效则 `systemctl --user restart deskflow`。<br>**排查**：检查 HHKB USB 线松动、跨屏前松开修饰键。<br>**若频发**：停用 Deskflow，改用 **2 进 1 出硬件 USB 切换器 + `clip-bridge`**（0 卡键 + 剪贴板照常同步） |
+| 18 | Deskflow 日志报 `version check server error: status code 500` / `Server error` | Deskflow 官网更新检查 API 临时故障（`api.deskflow.org/version`） | 无害、不影响本地使用；可在 Deskflow 设置里关闭更新检查（`enableUpdateCheck=false`）消除干扰 |
 
 ## 快速自检
 ```bash

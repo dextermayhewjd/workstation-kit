@@ -8,5 +8,5 @@
 | [nvidia-wayland-and-clipboard.md](nvidia-wayland-and-clipboard.md) | RTX 4090 + NVIDIA 595 禁止 `WaylandEnable=false` 防卡死；GNOME 46 `InputCapture v1` 下用 `wayland-clip-bridge` 补齐剪贴板 |
 | [solaar-bluetooth-and-utf8.md](solaar-bluetooth-and-utf8.md) | Solaar 识别不到蓝牙鼠标（udev 权限）+ Solaar 1.1.20 中文主机名 `UnicodeDecodeError` |
 | [hhkb-mac-shortcuts.md](hhkb-mac-shortcuts.md) | HHKB 通过 Deskflow 透传 `Ctrl+Shift+K`（豆包输入法）与 Mac 修饰键手感要点 |
-| [deskflow-wayland-gnome.md](deskflow-wayland-gnome.md) | GNOME Wayland 下 Deskflow 最终可用组合、屏幕布局、断连/托盘/菜单等坑 |
-| [failure-log-2026-12-fred.md](failure-log-2026-12-fred.md) | 2026-12 在 `fred` 上配置 Deskflow + 剪贴板的 16 次失败、根因与后续办法 |
+| [deskflow-wayland-gnome.md](deskflow-wayland-gnome.md) | GNOME Wayland 下 Deskflow 最终可用组合、屏幕布局、断连/托盘/卡 Shift 等坑与兜底方案 |
+| [failure-log-2026-12-fred.md](failure-log-2026-12-fred.md) | 2026-12 在 `fred` 上配置 Deskflow + 剪贴板的 18 次失败（含 Stuck Shift）、根因与后续办法 |
