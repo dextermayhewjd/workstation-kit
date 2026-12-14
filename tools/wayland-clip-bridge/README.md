@@ -11,7 +11,7 @@
 - **双向实时文本同步**：Ubuntu ↔ Mac 毫秒级长轮询推送，带 `sha256` 双重防回环。
 - **Linux 截图 → Mac 同步**：在 Ubuntu 上复制 PNG 截图时自动同步到 Mac 剪贴板。
 - **零外部依赖**：Linux 端使用系统自带 `python3-gi`；Mac 端仅用 Python 3 标准库 + `pbcopy`/`pbpaste`/`osascript`。
-- **Token 鉴权不入库**：首次安装自动生成随机 Bearer Token 存于 `~/.config/clip-bridge/token`（权限 `600`），严禁提交进 Git。
+- **Token 鉴权**：Bearer Token 存于 `~/.config/clip-bridge/token`（权限 `600`）；私有仓库内置于 `mac-config.json` 方便多机复用，公开前务必轮换。
 - **锁屏保护**：GNOME 扩展仅在 `user` 会话模式运行，锁屏自动暂停，解锁自动恢复。
 
 ---
@@ -40,6 +40,14 @@ sudo ufw allow from <MAC_IP> to any port 24801 proto tcp
 ---
 
 ## Mac 端运行（零依赖）
+
+> 本仓库为**私有仓库**，Token 与服务器地址已内置在 [`mac-config.json`](mac-config.json)。Mac 上 `git pull` 后直接运行即可：
+> ```bash
+> python3 ~/workstation-kit/tools/wayland-clip-bridge/clip_bridge_mac.py
+> ```
+> ⚠️ 仓库若改为公开，必须先轮换 Token（删除 `~/.config/clip-bridge/token` 与 `mac-config.json` 后重跑 `install-linux.sh`）。
+
+以下为手动指定参数的方式：
 
 1. 在 Linux 上查看本机生成的 Token：
    ```bash

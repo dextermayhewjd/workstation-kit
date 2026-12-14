@@ -53,7 +53,11 @@ fi
 echo "==> 2. 检查或生成本地 Token ($TOKEN_FILE)"
 mkdir -p "$CONF_DIR"
 chmod 700 "$CONF_DIR"
-if [[ ! -s "$TOKEN_FILE" ]]; then
+if [[ ! -s "$TOKEN_FILE" && -s "$TOOL_DIR/mac-config.json" ]]; then
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["token"])' "$TOOL_DIR/mac-config.json" > "$TOKEN_FILE"
+  chmod 600 "$TOKEN_FILE"
+  echo "    使用仓库内置 mac-config.json 中的 Token"
+elif [[ ! -s "$TOKEN_FILE" ]]; then
   python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$TOKEN_FILE"
   chmod 600 "$TOKEN_FILE"
   echo "    已生成新的随机 Token"

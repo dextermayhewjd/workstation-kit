@@ -25,6 +25,7 @@ import urllib.request
 from pathlib import Path
 
 DEFAULT_CONFIG = Path.home() / ".config" / "clip-bridge" / "mac.json"
+REPO_CONFIG = Path(__file__).resolve().parent / "mac-config.json"  # 私有仓库内置配置
 DEFAULT_POLL_INTERVAL = 0.25
 DEFAULT_MAX_BYTES = 5 * 1024 * 1024  # 5 MiB
 
@@ -235,10 +236,11 @@ def load_config(args) -> tuple[str, str]:
     server = args.server or os.environ.get("CLIP_BRIDGE_SERVER")
     token = args.token or os.environ.get("CLIP_BRIDGE_TOKEN")
 
-    if (not server or not token) and args.config.is_file():
-        cfg = json.loads(args.config.read_text(encoding="utf-8"))
-        server = server or cfg.get("server")
-        token = token or cfg.get("token")
+    for cfg_path in (args.config, REPO_CONFIG):
+        if (not server or not token) and cfg_path.is_file():
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            server = server or cfg.get("server")
+            token = token or cfg.get("token")
 
     if not server or not token:
         raise SystemExit(
