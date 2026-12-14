@@ -12,10 +12,9 @@
 --      - Native Cmd+C / Cmd+V / Cmd+X remain intact everywhere.
 --
 --   2. Window Overview (unified with Linux GNOME Activities Overview):
---      - Tap-only target modifier (default: "alt" = Option, sent by HHKB key immediately left of Space
---        after swapping Left Alt & ◇ in HHKB Keymap Tool):
+--      - Tap-only Command (verified via eventtap: type=12 code=55 flags={cmd=true} -> flags={}):
 --          Release within 0.35s without pressing any other key/mouse --> Mission Control (Mac F3)
---      - Matches by modifier flags (not hardcoded keycode) so Deskflow virtual keycodes always match.
+--      - Any combo (Cmd+Tab, Cmd+Space, Cmd+Q, Cmd+Click, Cmd+Scroll, ...) works untouched.
 --      - Uses Apple's built-in `/usr/bin/open -a "Mission Control"` (no private SkyLight API breakage).
 --
 -- Debug tip (in Hammerspoon Console):
@@ -29,10 +28,10 @@ local KEY_C = hs.keycodes.map["c"]
 local KEY_V = hs.keycodes.map["v"]
 local KEY_X = hs.keycodes.map["x"]
 
--- Tap-only modifier for Mission Control:
---   "alt" -> Option  (HHKB key immediately left of Space after Alt/◇ hardware swap)
---   "cmd" -> Command (HHKB key immediately left of Space without swap, or leftmost after swap)
-local MC_TAP_MOD = "alt"
+-- Tap-only modifier for Mission Control (verified on Mac: code=55 flags={cmd=true}):
+--   "cmd" -> Command (Linux Super_L -> Mac Cmd, matches the key that triggers GNOME Overview)
+--   "alt" -> Option  (Linux Alt_L   -> Mac Opt)
+local MC_TAP_MOD = "cmd"
 local MC_TAP_MAX_SEC = 0.35
 
 local TERMINAL_APPS = {

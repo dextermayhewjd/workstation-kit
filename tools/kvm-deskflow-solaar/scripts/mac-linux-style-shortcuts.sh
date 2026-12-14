@@ -151,7 +151,7 @@ apply() {
   - 普通 App（浏览器/备忘录/微信等）：Ctrl+C / Ctrl+V / Ctrl+X 直接复制/粘贴/剪切（⌘C/⌘V 仍保留）
   - Terminal / iTerm2：Ctrl+Shift+C / Ctrl+Shift+V 复制/粘贴，Ctrl+C 仍是中断
   - VS Code：编辑器 Ctrl+C/V，内置终端 Ctrl+Shift+C/V、Ctrl+C 中断
-  - 窗口总览（等同 Mac F3 调度中心）：单按空格左侧键（HHKB 对调后发 Alt_L → Mac 左 ⌥，≤0.35s 松开）触发 Mission Control（⌥ 组合键不受影响）
+  - 窗口总览（等同 Mac F3 调度中心）：单按 Linux 触发活动概览的那颗键（Super_L → Mac ⌘，code=55，≤0.35s 松开）触发 Mission Control（⌘+Tab/⌘+Space/⌘+点击不受影响）
 EOF
 }
 
