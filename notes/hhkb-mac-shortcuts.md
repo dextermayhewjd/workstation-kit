@@ -1,6 +1,17 @@
 # HHKB + Deskflow 跨端快捷键与手感要点
 
-## 1. 在 Mac 上保持 HHKB `Ctrl` 复制/粘贴习惯（推荐配置）
+## 0. 推荐：Linux 风格复制粘贴（Ctrl+C/V，终端 Ctrl+Shift+C/V）
+在 Mac 上运行（仓库已 `git pull`）：
+```bash
+~/workstation-kit/tools/kvm-deskflow-solaar/scripts/mac-linux-style-shortcuts.sh        # 应用
+~/workstation-kit/tools/kvm-deskflow-solaar/scripts/mac-linux-style-shortcuts.sh --undo # 撤销
+```
+- 所有 App：`⌃C / ⌃V / ⌃X` = 拷贝 / 粘贴 / 剪切；Terminal、iTerm2：`⌃⇧C / ⌃⇧V`，`⌃C` 仍为中断。
+- 原理是 macOS「App 快捷键」（`NSUserKeyEquivalents`），改的是菜单项，所以 Deskflow 注入的按键同样生效；**Karabiner 收不到 Deskflow 的软件注入事件，不要用它**。
+- 不改 Deskflow 修饰键（保持默认，不做下方第 1 节的互换），终端里 `Ctrl+A/E/R` 等 shell 快捷键不受影响，豆包仍为 `⌃⇧K`。
+- 限制：只对有「拷贝/粘贴」菜单项的 App 生效；个别自绘菜单的 App（部分 Electron/游戏）可能无效，仍可用 ⌘C/⌘V。应用后需 ⌘Q 重开 App。
+
+## 1. 备选：Deskflow 互换 `Ctrl` 与 `Super`（会影响终端 Ctrl 快捷键，不推荐与第 0 节同时用）
 在 Linux 端 Deskflow → **Configure → 双击 Mac 屏幕（`dextermayhewdeMacBook-Pro.local`）→ Modifier keys** 中，单独给 Mac 屏幕互换 `Ctrl` 与 `Super`（**完全不影响 Linux 本机按键**）：
 
 | Deskflow 项 | 设为 | 对应 macOS 键 | 实际效果（HHKB 手指动作） |
