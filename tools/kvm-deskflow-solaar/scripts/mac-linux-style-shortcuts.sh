@@ -125,10 +125,19 @@ apply() {
     [[ -d "$(dirname "$(dirname "$kb")")" ]] && python3 -c "$KB_PY" "$kb" apply
   done
 
-  echo "==> 5. 启动 / 重载 Hammerspoon"
+  echo "==> 5. 重启 Hammerspoon 以确保加载最新脚本"
+  # Hammerspoon 默认不带 hammerspoon://reload，直接重启进程最可靠
+  if pgrep -x Hammerspoon >/dev/null 2>&1; then
+    killall Hammerspoon 2>/dev/null || true
+    sleep 1
+  fi
   open -a Hammerspoon 2>/dev/null || true
   sleep 1
-  open -g "hammerspoon://reload" 2>/dev/null || true
+  if pgrep -x Hammerspoon >/dev/null 2>&1; then
+    echo "    Hammerspoon 已运行（屏幕应短暂弹出 Workstation Kit active 提示）"
+  else
+    echo "    ⚠️ Hammerspoon 未能自动启动，请手动打开 Applications/Hammerspoon"
+  fi
 
   cat <<'EOF'
 

@@ -12,9 +12,14 @@
 --      - Native Cmd+C / Cmd+V / Cmd+X remain intact everywhere.
 --
 --   2. Window Overview (unified with Linux GNOME Activities Overview):
---      - Tap-only Left Option (keycode 58, sent by Linux Alt_L = HHKB key left of Space after Alt/◇ swap):
+--      - Tap-only target modifier (default: "alt" = Option, sent by HHKB key immediately left of Space
+--        after swapping Left Alt & ◇ in HHKB Keymap Tool):
 --          Release within 0.35s without pressing any other key/mouse --> Mission Control (Mac F3)
---      - Any combo (Opt+key, Opt+Click, ...) works untouched.
+--      - Matches by modifier flags (not hardcoded keycode) so Deskflow virtual keycodes always match.
+--      - Uses Apple's built-in `/usr/bin/open -a "Mission Control"` (no private SkyLight API breakage).
+--
+-- Debug tip (in Hammerspoon Console):
+--   _G._wkDebug = true   -- print received modifier flags/keycodes in real time
 
 local eventtap = hs.eventtap
 local types = eventtap.event.types
@@ -24,11 +29,10 @@ local KEY_C = hs.keycodes.map["c"]
 local KEY_V = hs.keycodes.map["v"]
 local KEY_X = hs.keycodes.map["x"]
 
--- Tap-only key for Mission Control:
---   "alt" -> Left Option  (keycode 58, Linux Alt_L = HHKB key immediately left of Space after Alt/◇ hardware swap)
---   "cmd" -> Left Command (keycode 55, Linux Super_L = leftmost key after Alt/◇ hardware swap)
+-- Tap-only modifier for Mission Control:
+--   "alt" -> Option  (HHKB key immediately left of Space after Alt/◇ hardware swap)
+--   "cmd" -> Command (HHKB key immediately left of Space without swap, or leftmost after swap)
 local MC_TAP_MOD = "alt"
-local MC_TAP_KEYCODE = (MC_TAP_MOD == "alt") and 58 or 55
 local MC_TAP_MAX_SEC = 0.35
 
 local TERMINAL_APPS = {
@@ -55,12 +59,11 @@ local function sendCmd(key)
 end
 
 local function triggerMissionControl()
-  if hs.spaces and hs.spaces.toggleMissionControl then
-    local ok, err = pcall(hs.spaces.toggleMissionControl)
-    if ok then return end
-    hs.printf("[workstation-kit] toggleMissionControl error: %s", tostring(err))
+  if _G._wkDebug then
+    hs.printf("[workstation-kit] triggering Mission Control (tap-%s)", MC_TAP_MOD)
   end
-  hs.application.launchOrFocus("Mission Control")
+  -- Public, stable across all macOS versions (unlike private hs.spaces APIs)
+  hs.task.new("/usr/bin/open", nil, { "-a", "Mission Control" }):start()
 end
 
 local function onlyTargetModifierDown(flags)
@@ -74,6 +77,11 @@ end
 local function noModifiersDown(flags)
   return not flags.cmd and not flags.ctrl and not flags.alt and not flags.shift and not flags.fn
 end
+
+-- Register URL reload handler so `open -g hammerspoon://reload` actually works
+hs.urlevent.bind("reload", function()
+  hs.reload()
+end)
 
 -- Stop previous instances cleanly on Hammerspoon reload
 if _G._wkClipTap then
@@ -100,37 +108,43 @@ local watchedEvents = {
 _G._wkClipTap = eventtap.new(watchedEvents, function(event)
   local etype = event:getType()
 
-  -- Mouse clicks or scrolling cancel any pending modifier tap (e.g., Cmd+Click / Cmd+Scroll)
+  -- Mouse clicks or scrolling cancel any pending modifier tap (e.g., Opt/Cmd+Click or Scroll)
   if etype ~= types.keyDown and etype ~= types.flagsChanged then
     mcTapCandidate = false
     return false
   end
 
   if etype == types.flagsChanged then
-    local code = event:getKeyCode()
     local flags = event:getFlags()
+    if _G._wkDebug then
+      hs.printf(
+        "[workstation-kit] flagsChanged code=%d alt=%s cmd=%s ctrl=%s shift=%s",
+        event:getKeyCode(),
+        tostring(flags.alt or false),
+        tostring(flags.cmd or false),
+        tostring(flags.ctrl or false),
+        tostring(flags.shift or false)
+      )
+    end
 
-    if code == MC_TAP_KEYCODE then
-      if onlyTargetModifierDown(flags) then
+    if onlyTargetModifierDown(flags) then
+      if not mcTapCandidate then
         mcTapCandidate = true
         mcTapDownAt = hs.timer.secondsSinceEpoch()
-      elseif mcTapCandidate and noModifiersDown(flags) then
-        local elapsed = hs.timer.secondsSinceEpoch() - mcTapDownAt
-        mcTapCandidate = false
-        if elapsed <= MC_TAP_MAX_SEC then
-          hs.timer.doAfter(0, triggerMissionControl)
-        end
-      else
-        mcTapCandidate = false
+      end
+    elseif mcTapCandidate and noModifiersDown(flags) then
+      local elapsed = hs.timer.secondsSinceEpoch() - mcTapDownAt
+      mcTapCandidate = false
+      if elapsed <= MC_TAP_MAX_SEC then
+        hs.timer.doAfter(0, triggerMissionControl)
       end
     else
-      -- Another modifier key pressed/released while holding target modifier -> combo, not a tap
       mcTapCandidate = false
     end
     return false
   end
 
-  -- Any normal keyDown cancels pending Mission Control tap (e.g., Cmd+Tab, Cmd+Space, Cmd+Q)
+  -- Any normal keyDown cancels pending Mission Control tap
   mcTapCandidate = false
 
   local flags = event:getFlags()
@@ -179,4 +193,6 @@ _G._wkClipTapGuard = hs.timer.doEvery(5, function()
   end
 end)
 
-hs.printf("[workstation-kit] Linux-style Ctrl+C/V + tap-%s Mission Control active", MC_TAP_MOD)
+local msg = string.format("Workstation Kit active (Ctrl+C/V + tap-%s F3)", MC_TAP_MOD)
+hs.printf("[workstation-kit] %s (tapEnabled=%s)", msg, tostring(_G._wkClipTap:isEnabled()))
+hs.alert.show(msg, 2)
