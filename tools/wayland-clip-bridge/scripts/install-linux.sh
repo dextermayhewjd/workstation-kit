@@ -55,7 +55,20 @@ sed "s|__SERVER_SCRIPT__|$TOOL_DIR/clip_bridge_server.py|g" \
 systemctl --user daemon-reload
 systemctl --user enable --now clip-bridge.service
 
-echo "==> 4. 检查本机健康状态"
+echo "==> 4. 关闭 Deskflow 自带剪贴板（否则会把旧缓存推回来覆盖剪贴板）"
+DF_CONF="$HOME/.var/app/org.deskflow.deskflow/config/Deskflow/Deskflow.conf"
+if [[ -f "$DF_CONF" ]] && grep -q '^enableClipboard=true' "$DF_CONF"; then
+  if pgrep -x deskflow >/dev/null; then
+    echo "    ⚠️ Deskflow 正在运行：请在 Deskflow 设置中取消勾选 Clipboard sharing 后 Restart（运行中改文件会被界面覆盖）"
+  else
+    sed -i 's/^enableClipboard=true/enableClipboard=false/' "$DF_CONF"
+    echo "    已设置 enableClipboard=false"
+  fi
+else
+  echo "    已关闭或尚未配置 Deskflow，跳过"
+fi
+
+echo "==> 5. 检查本机健康状态"
 sleep 1
 curl -s http://127.0.0.1:24801/health || true
 echo ""

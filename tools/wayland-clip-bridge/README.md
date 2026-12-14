@@ -62,13 +62,15 @@ sudo ufw allow from <MAC_IP> to any port 24801 proto tcp
    python3 ~/workstation-kit/tools/wayland-clip-bridge/clip_bridge_mac.py
    ```
 
-### 可选：Mac 开机自启（LaunchAgent）
+### Mac 开机自启（推荐）
 ```bash
-sed "s|__MAC_SCRIPT__|$HOME/workstation-kit/tools/wayland-clip-bridge/clip_bridge_mac.py|g" \
-  ~/workstation-kit/tools/wayland-clip-bridge/macos/com.workstationkit.clip-bridge.plist \
-  > ~/Library/LaunchAgents/com.workstationkit.clip-bridge.plist
-launchctl load -w ~/Library/LaunchAgents/com.workstationkit.clip-bridge.plist
+~/workstation-kit/tools/wayland-clip-bridge/scripts/install-mac.sh             # 安装并启动（会停掉终端里手动跑的实例）
+~/workstation-kit/tools/wayland-clip-bridge/scripts/install-mac.sh --uninstall # 卸载
+tail -f ~/Library/Logs/clip-bridge-mac.log                                     # 查看日志
 ```
+
+> [!IMPORTANT]
+> 必须关闭 **Deskflow 的 Clipboard sharing**（Linux Server 端设置）。否则 Deskflow 会把缓存的旧 Mac 剪贴板写回 Mac，再被桥推回 Linux，表现为"Linux 复制后约 1 秒被旧内容覆盖"。`install-linux.sh` 会在 Deskflow 未运行时自动关闭它。
 
 ---
 

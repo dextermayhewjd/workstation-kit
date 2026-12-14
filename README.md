@@ -17,6 +17,34 @@
 
 ---
 
+## 新机一次性配置清单（之后全部自动）
+
+**Linux（Ubuntu 24.04 GNOME Wayland）**
+```bash
+cd ~/projects/workstation-kit
+./tools/kvm-deskflow-solaar/scripts/setup-linux.sh --autostart   # Deskflow + 登录自启（需 sudo）
+./tools/wayland-clip-bridge/scripts/install-linux.sh             # 剪贴板桥 systemd 服务（登录自启）
+```
+然后在 Deskflow 界面里手动一次：选 Server → Configure 把 Mac 放到**相邻**格子 → 取消勾选 **Clipboard sharing** → Start。
+
+**Mac**
+```bash
+brew tap deskflow/tap && brew install deskflow                    # Deskflow 客户端（设置里勾选开机启动）
+cd ~/workstation-kit && git pull
+./tools/kvm-deskflow-solaar/scripts/mac-linux-style-shortcuts.sh  # Ctrl+C/V，终端 Ctrl+Shift+C/V
+./tools/wayland-clip-bridge/scripts/install-mac.sh                # 剪贴板桥 LaunchAgent（登录自启）
+```
+
+| 组件 | 自动方式 | 检查命令 |
+| :--- | :--- | :--- |
+| Linux Deskflow | `~/.config/autostart/deskflow.desktop` + `startCoreWithGui=true` | `pgrep -a deskflow` |
+| Linux 剪贴板桥 | `systemctl --user` 服务 `clip-bridge` | `curl -s localhost:24801/health` |
+| Mac Deskflow | Deskflow 设置 / 登录项 | — |
+| Mac 剪贴板桥 | LaunchAgent `com.workstationkit.clip-bridge` | `tail ~/Library/Logs/clip-bridge-mac.log` |
+| Mac 快捷键 | 系统偏好，一次设置永久生效 | `defaults read -g NSUserKeyEquivalents` |
+
+---
+
 ## 高频场景速查
 
 ### 1. 公司 Linux 新机 3 分钟复刻（不碰 Solaar 源码）
