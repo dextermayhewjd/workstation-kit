@@ -11,7 +11,7 @@
 | 目录 / 模块 | 适用平台 | 内容说明 |
 | :--- | :--- | :--- |
 | [`tools/kvm-deskflow-solaar/`](tools/kvm-deskflow-solaar/README.md) | Linux (Ubuntu X11/Wayland) + macOS | **Deskflow 软 KVM + Solaar**：一套 HHKB Hybrid + MX Master 3S 统一控制 Linux 主力机与 Mac，免切蓝牙、一键脚本与补丁 |
-| [`tools/wayland-clip-bridge/`](tools/wayland-clip-bridge/README.md) | Ubuntu 24.04 (GNOME 46 Wayland) + macOS | **GNOME Wayland 双向剪贴板桥**：补齐 GNOME 46 `InputCapture v1` 下 Deskflow 无法同步剪贴板的限制（零闪烁、Token 鉴权、支持文本与 Linux→Mac PNG 截图） |
+| [`tools/wayland-clip-bridge/`](tools/wayland-clip-bridge/README.md) | Ubuntu 24.04 (GNOME 46 Wayland) + macOS | **GNOME Wayland 双向剪贴板桥**：补齐 GNOME 46 `InputCapture v1` 下 Deskflow 无法同步剪贴板的限制（走 Xwayland、无扩展无注销、Token 鉴权、支持文本与 Linux→Mac PNG 截图） |
 | [`bootstrap/`](bootstrap/README.md) | Ubuntu / macOS | 新机初始化清单模板（含 macOS `Brewfile` 起步模板与导出命令） |
 | [`notes/`](notes/README.md) | Linux / macOS | 实战踩坑速查卡（Wi-Fi 省电高延迟、Solaar udev 与中文主机名崩溃、HHKB 跨端快捷键透传） |
 

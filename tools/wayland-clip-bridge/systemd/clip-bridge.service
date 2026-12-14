@@ -1,11 +1,13 @@
 [Unit]
-Description=Workstation Kit GNOME Wayland Clipboard Bridge Server
+Description=Workstation Kit Clipboard Bridge (GNOME Wayland via Xwayland)
 After=graphical-session.target
+PartOf=graphical-session.target
 
 [Service]
 Type=simple
+Environment=DISPLAY=:0
 ExecStart=/usr/bin/python3 __SERVER_SCRIPT__ --bind 0.0.0.0 --port 24801
-Restart=on-failure
+Restart=always
 RestartSec=3
 
 [Install]

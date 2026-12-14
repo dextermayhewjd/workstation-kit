@@ -2,7 +2,7 @@
 
 专为 **Ubuntu 24.04（GNOME 46 Wayland）+ macOS** 打造的无感、轻量剪贴板同步方案，与 Deskflow 互补：
 - **Deskflow**：负责键鼠跨屏切换（在 GNOME 46 Wayland 的 `InputCapture v1` 下原生剪贴板不可用）
-- **wayland-clip-bridge**：通过轻量 GNOME Shell 扩展原生读写 Wayland 剪贴板，零弹窗、零闪烁、不抢焦点、无需 sudo，搭配纯 Python 标准库服务与 Mac 客户端实现实时双向同步。
+- **wayland-clip-bridge**：GNOME（mutter）会自动双向同步 Wayland 与 Xwayland 剪贴板，服务端用 GTK3（X11 后端）在 Xwayland 上读写剪贴板并接收变化事件。**不需要 GNOME 扩展、不需要注销、不弹授权、不闪烁、无需 sudo**。
 
 ---
 
@@ -10,9 +10,8 @@
 
 - **双向实时文本同步**：Ubuntu ↔ Mac 毫秒级长轮询推送，带 `sha256` 双重防回环。
 - **Linux 截图 → Mac 同步**：在 Ubuntu 上复制 PNG 截图时自动同步到 Mac 剪贴板。
-- **零外部依赖**：Linux 端使用系统自带 `python3-gi`；Mac 端仅用 Python 3 标准库 + `pbcopy`/`pbpaste`/`osascript`。
+- **零外部依赖**：Linux 端使用系统自带 `python3-gi` + GTK3；Mac 端仅用 Python 3 标准库 + `pbcopy`/`pbpaste`/`osascript`。
 - **Token 鉴权**：Bearer Token 存于 `~/.config/clip-bridge/token`（权限 `600`）；私有仓库内置于 `mac-config.json` 方便多机复用，公开前务必轮换。
-- **锁屏保护**：GNOME 扩展仅在 `user` 会话模式运行，锁屏自动暂停，解锁自动恢复。
 
 ---
 
@@ -24,12 +23,10 @@ chmod +x scripts/install-linux.sh
 ./scripts/install-linux.sh
 ```
 
-> **重要**：GNOME Wayland 下新安装的本地扩展需要**安全注销并重新登录一次 Ubuntu**（保持默认 Ubuntu Wayland，不要切 Xorg）才会加载。
-
-重新登录后验证：
+安装后立即生效，验证：
 ```bash
 curl -s http://127.0.0.1:24801/health
-# 期望输出：{"ok": true, "extension_ready": true, "seq": ...}
+# 期望输出：{"ok": true, "extension_ready": true, "backend": "xwayland-gtk3", "seq": ...}
 ```
 
 如果本机启用了 UFW 防火墙，需放行 `24801/tcp`（可只放行 Mac IP）：
@@ -82,8 +79,5 @@ launchctl load -w ~/Library/LaunchAgents/com.workstationkit.clip-bridge.plist
   systemctl --user status clip-bridge.service
   journalctl --user -u clip-bridge.service -n 30 --no-pager
   ```
-- 查看 GNOME 扩展状态：
-  ```bash
-  gnome-extensions info clip-bridge@workstation-kit
-  ```
-- 如果 `extension_ready` 仍为 `false`：确认是否已注销重登过一次，并检查 `journalctl --user -b /usr/bin/gnome-shell | grep -i clip-bridge`。
+- 服务依赖 Xwayland（`DISPLAY=:0`）。GNOME Shell 重启后服务会自动重连（`Restart=always`）。
+- 为什么不用 GNOME 扩展：本机 `org.gnome.shell disable-user-extensions=true`，用户扩展不会加载；Xwayland 方案绕开了这一点，也不影响其他扩展。

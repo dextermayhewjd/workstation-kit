@@ -1,17 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Ubuntu 24.04 GNOME 46+ Wayland 剪贴板桥一键安装脚本（无需 sudo）
-# - 安装本地 GNOME Shell 扩展到 ~/.local/share/gnome-shell/extensions/
+# Ubuntu 24.04 GNOME 46+ Wayland 剪贴板桥一键安装脚本（无需 sudo、无需注销）
+# - 通过 Xwayland + GTK3 访问剪贴板（GNOME 自动同步 Wayland<->Xwayland 剪贴板）
 # - 自动生成随机 Bearer Token 到 ~/.config/clip-bridge/token（权限 600，不进 git）
 # - 配置并启动 systemd --user 后台服务 clip-bridge.service（监听 24801）
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-
-EXT_UUID="clip-bridge@workstation-kit"
-EXT_SRC="$TOOL_DIR/gnome-extension/$EXT_UUID"
-EXT_DST="$HOME/.local/share/gnome-shell/extensions/$EXT_UUID"
 
 CONF_DIR="$HOME/.config/clip-bridge"
 TOKEN_FILE="$CONF_DIR/token"
@@ -19,35 +15,19 @@ TOKEN_FILE="$CONF_DIR/token"
 SYSTEMD_DIR="$HOME/.config/systemd/user"
 SERVICE_DST="$SYSTEMD_DIR/clip-bridge.service"
 
-echo "==> 1. 安装 GNOME Shell 扩展 ($EXT_UUID)"
-mkdir -p "$EXT_DST"
-cp -f "$EXT_SRC/metadata.json" "$EXT_DST/metadata.json"
-cp -f "$EXT_SRC/extension.js" "$EXT_DST/extension.js"
-
-# 预先把扩展写入 GNOME enabled-extensions（注销重登后会自动启用）
-if command -v gsettings >/dev/null 2>&1; then
-  CURRENT_EXTS="$(gsettings get org.gnome.shell enabled-extensions 2>/dev/null || echo '[]')"
-  if [[ "$CURRENT_EXTS" != *"'$EXT_UUID'"* ]]; then
-    python3 - "$EXT_UUID" <<'PY'
-import ast, subprocess, sys
-uuid = sys.argv[1]
+echo "==> 1. 清理旧版 GNOME 扩展（新方案走 Xwayland，不再需要扩展）"
+OLD_EXT="$HOME/.local/share/gnome-shell/extensions/clip-bridge@workstation-kit"
+if [[ -d "$OLD_EXT" ]]; then
+  gnome-extensions disable clip-bridge@workstation-kit 2>/dev/null || true
+  rm -rf "$OLD_EXT"
+  python3 - <<'PY'
+import ast, subprocess
 raw = subprocess.check_output(["gsettings", "get", "org.gnome.shell", "enabled-extensions"], text=True).strip()
-if raw.startswith("@as "):
-    raw = raw[4:]
-exts = ast.literal_eval(raw) if raw else []
-if uuid not in exts:
-    exts.append(uuid)
+raw = raw[4:] if raw.startswith("@as ") else raw
+exts = [e for e in (ast.literal_eval(raw) if raw else []) if e != "clip-bridge@workstation-kit"]
 subprocess.check_call(["gsettings", "set", "org.gnome.shell", "enabled-extensions", repr(exts)])
 PY
-    echo "    已将 $EXT_UUID 加入 GNOME enabled-extensions"
-  else
-    echo "    $EXT_UUID 已在 GNOME enabled-extensions 中"
-  fi
-fi
-
-# 如果扩展已被 GNOME Shell 发现，尝试直接启用
-if command -v gnome-extensions >/dev/null 2>&1; then
-  gnome-extensions enable "$EXT_UUID" 2>/dev/null || true
+  echo "    已移除旧扩展"
 fi
 
 echo "==> 2. 检查或生成本地 Token ($TOKEN_FILE)"
@@ -87,9 +67,7 @@ LAN_IP="${LAN_IP:-<LINUX_IP>}"
 cat <<EOF
 
 安装完成！
-重要提示：
-- 在 GNOME Wayland 下，新安装的扩展需要【安全注销并重新登录一次 Ubuntu】（不要重启，也不要切 Xorg）才会加载。
-- 登录后可通过以下命令确认 extension_ready 为 true：
+无需注销，服务已生效。确认：
     curl -s http://127.0.0.1:24801/health
 
 Mac 端启动命令（查看本机 Token：cat ~/.config/clip-bridge/token）：

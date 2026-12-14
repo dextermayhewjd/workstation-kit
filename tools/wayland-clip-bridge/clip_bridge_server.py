@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """
-Linux-side clipboard bridge server for GNOME 46+ Wayland.
+Linux-side clipboard bridge server for GNOME Wayland (no extension needed).
 
-Bridges the local GNOME Shell extension (`clip-bridge@workstation-kit`) over
-Session D-Bus to a lightweight authenticated HTTP long-polling endpoint on the
-LAN so macOS (or other clients) can sync clipboard text & PNG images in real time.
+GNOME (mutter) keeps the Wayland clipboard and the Xwayland CLIPBOARD selection
+in sync in both directions. This daemon talks to the clipboard through GTK3 on
+the X11 backend (Xwayland), which gives:
+  - owner-change notifications (XFixes) when any app copies -> no polling
+  - read/write without focus, no visible window, no flicker
+  - no GNOME Shell extension, no portal permission prompt
+
+It exposes an authenticated HTTP long-polling API on the LAN so the macOS client
+(clip_bridge_mac.py) can sync text and PNG images bidirectionally.
 """
 
 from __future__ import annotations
@@ -17,23 +23,23 @@ import json
 import logging
 import os
 import signal
-import sys
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 from urllib.parse import parse_qs, urlparse
 
-import gi
+# Must be set before importing Gdk: use Xwayland so we get background clipboard access.
+os.environ["GDK_BACKEND"] = "x11"
+os.environ.setdefault("DISPLAY", ":0")
 
-gi.require_version("Gio", "2.0")
-gi.require_version("GLib", "2.0")
-from gi.repository import Gio, GLib  # noqa: E402
+import gi  # noqa: E402
 
-DBUS_NAME = "org.gnome.Shell"
-DBUS_PATH = "/org/workstationkit/ClipBridge"
-DBUS_IFACE = "org.workstationkit.ClipBridge"
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 
 DEFAULT_PORT = 24801
 DEFAULT_MAX_BYTES = 5 * 1024 * 1024  # 5 MiB
@@ -50,21 +56,18 @@ log = logging.getLogger("clip-bridge")
 class ClipboardState:
     def __init__(self) -> None:
         self._cond = threading.Condition()
-        self.seq: int = 0
-        self.mime: str = ""
-        self.b64: str = ""
-        self.sha256: str = ""
-        self.source: str = ""
+        self.seq = 0
+        self.mime = ""
+        self.b64 = ""
+        self.sha256 = ""
+        self.source = ""
 
     def update(self, mime: str, b64: str, sha256: str, source: str) -> tuple[int, bool]:
         with self._cond:
             if sha256 == self.sha256 and mime == self.mime:
                 return self.seq, False
             self.seq += 1
-            self.mime = mime
-            self.b64 = b64
-            self.sha256 = sha256
-            self.source = source
+            self.mime, self.b64, self.sha256, self.source = mime, b64, sha256, source
             self._cond.notify_all()
             return self.seq, True
 
@@ -84,129 +87,100 @@ class ClipboardState:
 
     def snapshot(self) -> dict:
         with self._cond:
-            return {
-                "seq": self.seq,
-                "mime": self.mime,
-                "sha256": self.sha256,
-                "source": self.source,
-            }
+            return {"seq": self.seq, "mime": self.mime, "sha256": self.sha256, "source": self.source}
 
 
-class GnomeClipboardBus:
+def run_on_main(func: Callable[[], object], timeout: float = 3.0) -> object:
+    """Run func on the GTK main thread and wait for its result."""
+    done = threading.Event()
+    box: dict = {}
+
+    def _call() -> bool:
+        try:
+            box["result"] = func()
+        except Exception as exc:  # pragma: no cover
+            box["error"] = exc
+        finally:
+            done.set()
+        return GLib.SOURCE_REMOVE
+
+    GLib.idle_add(_call)
+    if not done.wait(timeout):
+        raise TimeoutError("GTK main loop did not respond")
+    if "error" in box:
+        raise box["error"]
+    return box.get("result")
+
+
+class XwaylandClipboard:
+    """Clipboard access via GTK3 on Xwayland. All methods run on the GTK main thread."""
+
     def __init__(self, state: ClipboardState, max_bytes: int) -> None:
         self.state = state
         self.max_bytes = max_bytes
-        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-        self._sub_id = self.bus.signal_subscribe(
-            DBUS_NAME,
-            DBUS_IFACE,
-            "Changed",
-            DBUS_PATH,
-            None,
-            Gio.DBusSignalFlags.NONE,
-            self._on_changed,
-            None,
-        )
+        self.cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        self._suppress_sha: str = ""  # sha of content we wrote ourselves (echo suppression)
+        self.cb.connect("owner-change", self._on_owner_change)
 
-    def _on_changed(
-        self,
-        _conn,
-        _sender,
-        _obj_path,
-        _iface,
-        _signal_name,
-        params,
-        _user_data,
-    ) -> None:
-        try:
-            mime, b64 = params.unpack()
-            if mime not in ALLOWED_MIMES or not b64:
-                return
-            raw = base64.b64decode(b64, validate=True)
-            if not raw or len(raw) > self.max_bytes:
-                return
-            digest = hashlib.sha256(raw).hexdigest()
-            seq, changed = self.state.update(mime, b64, digest, source="linux")
-            if changed:
-                log.info("Linux -> bridge: mime=%s bytes=%d seq=%d", mime, len(raw), seq)
-        except Exception as exc:
-            log.warning("Failed to handle GNOME Changed signal: %s", exc)
+    # ---- local -> bridge ----
+    def _on_owner_change(self, _cb, _event) -> None:
+        self.cb.request_targets(self._on_targets)
 
-    def ping(self) -> bool:
-        try:
-            res = self.bus.call_sync(
-                DBUS_NAME,
-                DBUS_PATH,
-                DBUS_IFACE,
-                "Ping",
-                None,
-                GLib.VariantType("(s)"),
-                Gio.DBusCallFlags.NONE,
-                1000,
-                None,
-            )
-            return res.unpack()[0] == "ok"
-        except Exception:
+    def _on_targets(self, _cb, atoms, _n=None) -> None:
+        names = {a.name() for a in (atoms or [])}
+        text_targets = {"UTF8_STRING", "text/plain;charset=utf-8", "text/plain", "STRING", "TEXT"}
+        if names & text_targets:
+            self.cb.request_text(self._on_text)
+        elif "image/png" in names:
+            self.cb.request_image(self._on_image)
+
+    def _on_text(self, _cb, text: Optional[str]) -> None:
+        if text:
+            self._publish("text/plain", text.encode("utf-8"))
+
+    def _on_image(self, _cb, pixbuf: Optional[GdkPixbuf.Pixbuf]) -> None:
+        if pixbuf is None:
+            return
+        ok, buf = pixbuf.save_to_bufferv("png", [], [])
+        if ok:
+            self._publish("image/png", bytes(buf))
+
+    def _publish(self, mime: str, raw: bytes) -> None:
+        if not raw or len(raw) > self.max_bytes:
+            return
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest == self._suppress_sha:
+            return  # our own write coming back
+        seq, changed = self.state.update(mime, base64.b64encode(raw).decode("ascii"), digest, "linux")
+        if changed:
+            log.info("Linux -> bridge: mime=%s bytes=%d seq=%d", mime, len(raw), seq)
+
+    # ---- remote -> local ----
+    def set_content(self, mime: str, raw: bytes) -> bool:
+        self._suppress_sha = hashlib.sha256(raw).hexdigest()
+        if mime == "text/plain":
+            self.cb.set_text(raw.decode("utf-8", "replace"), -1)
+        elif mime == "image/png":
+            loader = GdkPixbuf.PixbufLoader.new_with_type("png")
+            loader.write(raw)
+            loader.close()
+            self.cb.set_image(loader.get_pixbuf())
+        else:
             return False
+        self.cb.store()
+        return True
 
     def seed_current(self) -> None:
-        try:
-            res = self.bus.call_sync(
-                DBUS_NAME,
-                DBUS_PATH,
-                DBUS_IFACE,
-                "GetCurrent",
-                None,
-                GLib.VariantType("(ss)"),
-                Gio.DBusCallFlags.NONE,
-                1500,
-                None,
-            )
-            mime, b64 = res.unpack()
-            if mime in ALLOWED_MIMES and b64:
-                raw = base64.b64decode(b64, validate=True)
-                if raw and len(raw) <= self.max_bytes:
-                    digest = hashlib.sha256(raw).hexdigest()
-                    self.state.update(mime, b64, digest, source="linux")
-                    log.info("Seeded initial clipboard from GNOME: mime=%s bytes=%d", mime, len(raw))
-        except Exception:
-            log.info("GNOME extension not active yet (will connect automatically once loaded).")
-
-    def set_content(self, mime: str, b64: str) -> bool:
-        try:
-            res = self.bus.call_sync(
-                DBUS_NAME,
-                DBUS_PATH,
-                DBUS_IFACE,
-                "SetContent",
-                GLib.Variant("(ss)", (mime, b64)),
-                GLib.VariantType("(b)"),
-                Gio.DBusCallFlags.NONE,
-                2000,
-                None,
-            )
-            return bool(res.unpack()[0])
-        except Exception as exc:
-            log.warning(
-                "SetContent D-Bus call failed (is GNOME extension enabled after re-login?): %s",
-                exc,
-            )
-            return False
-
-    def close(self) -> None:
-        if self._sub_id:
-            self.bus.signal_unsubscribe(self._sub_id)
-            self._sub_id = 0
+        self.cb.request_targets(self._on_targets)
 
 
-def make_handler(state: ClipboardState, bus: GnomeClipboardBus, token: str, max_bytes: int):
+def make_handler(state: ClipboardState, clip: XwaylandClipboard, token: str, max_bytes: int):
     expected_auth = f"Bearer {token}"
 
-    class ClipBridgeHandler(BaseHTTPRequestHandler):
+    class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
         def log_message(self, fmt: str, *args) -> None:
-            # Keep default request logs quiet; explicit logs cover state changes
             pass
 
         def _send_json(self, code: int, payload: dict) -> None:
@@ -218,104 +192,81 @@ def make_handler(state: ClipboardState, bus: GnomeClipboardBus, token: str, max_
             self.wfile.write(body)
 
         def _authorized(self) -> bool:
-            auth = self.headers.get("Authorization", "")
-            return hmac.compare_digest(auth, expected_auth)
+            return hmac.compare_digest(self.headers.get("Authorization", ""), expected_auth)
 
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
             if parsed.path == "/health":
-                snap = state.snapshot()
-                self._send_json(
-                    HTTPStatus.OK,
-                    {
-                        "ok": True,
-                        "extension_ready": bus.ping(),
-                        "seq": snap["seq"],
-                    },
-                )
+                # extension_ready kept for client compatibility: clipboard backend is up
+                self._send_json(HTTPStatus.OK, {"ok": True, "extension_ready": True,
+                                                "backend": "xwayland-gtk3", "seq": state.snapshot()["seq"]})
                 return
-
             if not self._authorized():
                 self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "unauthorized"})
                 return
-
-            if parsed.path == "/clip":
-                qs = parse_qs(parsed.query)
-                try:
-                    since = int(qs.get("since", ["0"])[0])
-                    timeout = min(max(float(qs.get("timeout", ["25"])[0]), 0.5), 60.0)
-                except ValueError:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid query"})
-                    return
-
-                item = state.wait_for_update(since=since, timeout=timeout)
-                if item is None:
-                    self.send_response(HTTPStatus.NO_CONTENT)
-                    self.send_header("Content-Length", "0")
-                    self.end_headers()
-                    return
-                self._send_json(HTTPStatus.OK, item)
-                return
-
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
-
-        def do_POST(self) -> None:
-            parsed = urlparse(self.path)
-            if not self._authorized():
-                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "unauthorized"})
-                return
-
             if parsed.path != "/clip":
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                 return
-
+            qs = parse_qs(parsed.query)
             try:
-                content_len = int(self.headers.get("Content-Length", "0"))
+                since = int(qs.get("since", ["0"])[0])
+                timeout = min(max(float(qs.get("timeout", ["25"])[0]), 0.5), 60.0)
             except ValueError:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid content-length"})
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid query"})
                 return
-
-            # Allow base64 overhead (~1.37x) + JSON wrapper
-            max_body = int(max_bytes * 1.45) + 4096
-            if content_len <= 0 or content_len > max_body:
-                self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "payload too large"})
+            item = state.wait_for_update(since=since, timeout=timeout)
+            if item is None:
+                self.send_response(HTTPStatus.NO_CONTENT)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
                 return
+            self._send_json(HTTPStatus.OK, item)
 
+        def do_POST(self) -> None:
+            if not self._authorized():
+                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "unauthorized"})
+                return
+            if urlparse(self.path).path != "/clip":
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
             try:
-                body = self.rfile.read(content_len)
-                data = json.loads(body.decode("utf-8"))
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = -1
+            if length <= 0 or length > int(max_bytes * 1.45) + 4096:
+                self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "bad payload size"})
+                return
+            try:
+                data = json.loads(self.rfile.read(length).decode("utf-8"))
                 mime = data.get("mime", "text/plain")
                 b64 = data.get("b64", "")
                 if mime not in ALLOWED_MIMES or not isinstance(b64, str) or not b64:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid mime or b64"})
-                    return
+                    raise ValueError("invalid mime or b64")
                 raw = base64.b64decode(b64, validate=True)
                 if not raw or len(raw) > max_bytes:
-                    self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "decoded data too large"})
-                    return
+                    raise ValueError("decoded data size out of range")
             except Exception as exc:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"bad json/base64: {exc}"})
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"bad request: {exc}"})
                 return
 
             digest = hashlib.sha256(raw).hexdigest()
             snap = state.snapshot()
             if snap["sha256"] == digest and snap["mime"] == mime:
-                self._send_json(HTTPStatus.OK, {"ok": True, "seq": snap["seq"], "sha256": digest, "dedup": True})
+                self._send_json(HTTPStatus.OK, {"ok": True, "seq": snap["seq"], "dedup": True})
                 return
-
-            ok = bus.set_content(mime, b64)
+            try:
+                ok = bool(run_on_main(lambda: clip.set_content(mime, raw)))
+            except Exception as exc:
+                log.warning("set_content failed: %s", exc)
+                ok = False
             if not ok:
-                self._send_json(
-                    HTTPStatus.SERVICE_UNAVAILABLE,
-                    {"ok": False, "error": "gnome extension unavailable (re-login required?)"},
-                )
+                self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "error": "clipboard write failed"})
                 return
-
-            seq, _ = state.update(mime, b64, digest, source="remote")
+            seq, _ = state.update(mime, b64, digest, "remote")
             log.info("Remote -> Linux: mime=%s bytes=%d seq=%d", mime, len(raw), seq)
             self._send_json(HTTPStatus.OK, {"ok": True, "seq": seq, "sha256": digest})
 
-    return ClipBridgeHandler
+    return Handler
 
 
 def load_token(token_arg: Optional[str], token_file: Path) -> str:
@@ -325,58 +276,41 @@ def load_token(token_arg: Optional[str], token_file: Path) -> str:
         return os.environ["CLIP_BRIDGE_TOKEN"].strip()
     if token_file.is_file():
         return token_file.read_text(encoding="utf-8").strip()
-    raise SystemExit(
-        f"No token found. Run install-linux.sh or pass --token / create {token_file}"
-    )
+    raise SystemExit(f"No token found. Run install-linux.sh or create {token_file}")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="GNOME Wayland Clipboard Bridge Server")
-    parser.add_argument("--bind", default="0.0.0.0", help="Listen address (default: 0.0.0.0)")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"Listen port (default: {DEFAULT_PORT})")
-    parser.add_argument("--token", default=None, help="Shared bearer token")
-    parser.add_argument(
-        "--token-file",
-        type=Path,
-        default=Path.home() / ".config" / "clip-bridge" / "token",
-        help="Path to bearer token file",
-    )
-    parser.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES, help="Max clipboard payload bytes")
+    parser = argparse.ArgumentParser(description="GNOME Wayland Clipboard Bridge Server (Xwayland backend)")
+    parser.add_argument("--bind", default="0.0.0.0")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--token", default=None)
+    parser.add_argument("--token-file", type=Path, default=Path.home() / ".config" / "clip-bridge" / "token")
+    parser.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES)
     args = parser.parse_args()
+
+    if not Gtk.init_check(None)[0]:
+        raise SystemExit(f"Cannot open X display {os.environ.get('DISPLAY')} (is Xwayland running?)")
 
     token = load_token(args.token, args.token_file)
     state = ClipboardState()
-    bus = GnomeClipboardBus(state, max_bytes=args.max_bytes)
-    bus.seed_current()
+    clip = XwaylandClipboard(state, args.max_bytes)
+    clip.seed_current()
 
-    handler_cls = make_handler(state, bus, token, args.max_bytes)
-    httpd = ThreadingHTTPServer((args.bind, args.port), handler_cls)
+    httpd = ThreadingHTTPServer((args.bind, args.port), make_handler(state, clip, token, args.max_bytes))
     httpd.daemon_threads = True
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    log.info("ClipBridge listening on %s:%d (backend=xwayland-gtk3, DISPLAY=%s)",
+             args.bind, args.port, os.environ.get("DISPLAY"))
 
-    http_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    http_thread.start()
-    log.info(
-        "ClipBridge server listening on %s:%d (extension_ready=%s)",
-        args.bind,
-        args.port,
-        bus.ping(),
-    )
-
-    loop = GLib.MainLoop()
-
-    def shutdown(*_args) -> None:
+    def shutdown(*_a) -> None:
         log.info("Shutting down ClipBridge server...")
-        httpd.shutdown()
-        bus.close()
-        loop.quit()
+        threading.Thread(target=httpd.shutdown, daemon=True).start()
+        Gtk.main_quit()
 
     signal.signal(signal.SIGINT, shutdown)
     signal.signal(signal.SIGTERM, shutdown)
-
-    try:
-        loop.run()
-    finally:
-        httpd.server_close()
+    Gtk.main()
+    httpd.server_close()
 
 
 if __name__ == "__main__":

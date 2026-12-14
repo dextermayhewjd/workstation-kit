@@ -1,7 +1,0 @@
-{
-  "uuid": "clip-bridge@workstation-kit",
-  "name": "Workstation Kit Clipboard Bridge",
-  "description": "Exposes GNOME Wayland clipboard over Session D-Bus for local LAN clipboard synchronization with macOS.",
-  "shell-version": ["46"],
-  "version": 1
-}
