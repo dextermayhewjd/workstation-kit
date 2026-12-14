@@ -19,27 +19,19 @@
 
 ## 新机一次性配置清单（之后全部自动）
 
-**Linux（Ubuntu 24.04 GNOME Wayland）**
 ```bash
-cd ~/projects/workstation-kit
-./tools/kvm-deskflow-solaar/scripts/setup-linux.sh --autostart   # Deskflow + 登录自启（需 sudo）
-./tools/wayland-clip-bridge/scripts/install-linux.sh             # 剪贴板桥 systemd 服务（登录自启）
+# Linux（Ubuntu 24.04 GNOME Wayland）
+./bootstrap/linux.sh            # 可加 --wifi <SSID> / --with-solaar
+# Mac
+./bootstrap/mac.sh
 ```
-然后在 Deskflow 界面里手动一次：选 Server → Configure 把 Mac 放到**相邻**格子 → 取消勾选 **Clipboard sharing** → Start。
-
-**Mac**
-```bash
-brew tap deskflow/tap && brew install deskflow                    # Deskflow 客户端（设置里勾选开机启动）
-cd ~/workstation-kit && git pull
-./tools/kvm-deskflow-solaar/scripts/mac-linux-style-shortcuts.sh  # Ctrl+C/V，终端 Ctrl+Shift+C/V
-./tools/wayland-clip-bridge/scripts/install-mac.sh                # 剪贴板桥 LaunchAgent（登录自启）
-```
+两个脚本最后会打印仅需手动一次的界面步骤（Deskflow 布局、TLS 指纹、辅助功能授权）。
 
 | 组件 | 自动方式 | 检查命令 |
 | :--- | :--- | :--- |
-| Linux Deskflow | `~/.config/autostart/deskflow.desktop` + `startCoreWithGui=true` | `pgrep -a deskflow` |
+| Linux Deskflow | `systemd --user`：`deskflow`（崩溃重启）+ `deskflow-watchdog`（core 掉线自动重启） | `systemctl --user is-active deskflow deskflow-watchdog` |
 | Linux 剪贴板桥 | `systemctl --user` 服务 `clip-bridge` | `curl -s localhost:24801/health` |
-| Mac Deskflow | Deskflow 设置 / 登录项 | — |
+| Mac Deskflow | 登录项（`bootstrap/mac.sh` 自动添加） | — |
 | Mac 剪贴板桥 | LaunchAgent `com.workstationkit.clip-bridge` | `tail ~/Library/Logs/clip-bridge-mac.log` |
 | Mac 快捷键 | 系统偏好，一次设置永久生效 | `defaults read -g NSUserKeyEquivalents` |
 
@@ -97,6 +89,7 @@ workstation-kit/
     ├── linux-wifi-latency.md
     ├── nvidia-wayland-and-clipboard.md
     ├── deskflow-wayland-gnome.md
+    ├── failure-log-2026-12-fred.md
     ├── solaar-bluetooth-and-utf8.md
     └── hhkb-mac-shortcuts.md
 ```

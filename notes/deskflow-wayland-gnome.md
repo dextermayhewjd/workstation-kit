@@ -22,7 +22,7 @@ end
 1. **装完 Flatpak 后菜单里找不到 Deskflow**：首次安装 flatpak 后 `XDG_DATA_DIRS` 不含 flatpak 导出目录，需注销重登；临时用 `flatpak run org.deskflow.deskflow`。
 2. **窗口"打不开"**：`closeToTray=true`，窗口关到托盘里了。从终端再运行一次 `flatpak run org.deskflow.deskflow` 把窗口叫出来。
 3. **连上了但鼠标过不去**：日志 `no input capture pointer barriers found`，原因是 Configure 里两台屏幕没有**紧挨着**（`links` 为空）。在网格中把 Mac 拖到 `fred` 相邻格子即可。
-4. **用一阵后突然断开**：日志 `ei: Disconnected by EIS` + `portal input capture session was closed, exiting`。GNOME 关闭了输入捕获 portal 会话，core 退出。在 Deskflow 窗口点 Start/Restart 恢复。Wayland 下的已知限制。
+4. **用一阵后突然断开**：日志 `ei: Disconnected by EIS` + `portal input capture session was closed, exiting`。GNOME 关闭了输入捕获 portal 会话，core 退出。已由 `deskflow-watchdog` 自动处理（约 45s 内重启 Deskflow，Mac 自动重连）。
 5. **无害告警**：`can't open xkb display`、`failed to prevent system from going to sleep`、`GlobalShortcuts` 缺失（Deskflow 热键不转发，但普通组合键如 `Ctrl+Shift+K` 照常透传）、`AtSpiAdaptor ...`。
 6. **`peer did not return a certificate`**：用 `openssl s_client` 测试 24800 时产生，是测试客户端没带证书，与 Mac 无关。
 7. **GDM 齿轮里没有 "Ubuntu on Xorg"**，且容易误选 "GNOME Classic"（界面变成老式样子）。选 **Ubuntu** 即恢复。

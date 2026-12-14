@@ -1,0 +1,13 @@
+[Unit]
+Description=Deskflow watchdog (restart when core dies or port 24800 stops listening)
+After=deskflow.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=__WATCHDOG__
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=graphical-session.target

@@ -43,7 +43,7 @@ while [[ $# -gt 0 ]]; do
 
 选项:
   --wifi <SSID>   为指定 Wi-Fi 连接关闭省电模式并提高自动连接优先级（推荐 5GHz）
-  --autostart     安装 Deskflow（及已安装的 Solaar）开机自启到 ~/.config/autostart/
+  --autostart     Deskflow 交给 systemd --user（登录启动+崩溃重启+看门狗）；Solaar 开机自启
   --with-solaar   同时通过 pipx 安装 Solaar、应用 UTF-8 补丁并安装 udev 规则
   --skip-ufw      跳过 UFW 24800/tcp 放行
   -h, --help      显示帮助
@@ -101,8 +101,9 @@ fi
 
 if [[ "$ENABLE_AUTOSTART" -eq 1 ]]; then
   echo "==> 5. 配置开机自启 (~/.config/autostart/)"
+  # Deskflow 由 systemd --user 管理（自动重启 + 看门狗），不再用 autostart/deskflow.desktop
+  "$KIT_DIR/scripts/install-deskflow-autostart.sh"
   mkdir -p "$HOME/.config/autostart"
-  cp "$KIT_DIR/autostart/deskflow.desktop" "$HOME/.config/autostart/deskflow.desktop"
 
   SOLAAR_BIN="$(command -v solaar || true)"
   if [[ -n "$SOLAAR_BIN" ]]; then

@@ -1,0 +1,17 @@
+[Unit]
+Description=Deskflow KVM (Flatpak GUI + core)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+# flatpak run 会把应用放进独立 scope，restart 杀不到它；启动前/停止时用 flatpak kill 清掉旧实例
+ExecStartPre=-/usr/bin/flatpak kill org.deskflow.deskflow
+ExecStartPre=/usr/bin/sleep 1
+ExecStart=/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=deskflow org.deskflow.deskflow
+ExecStop=-/usr/bin/flatpak kill org.deskflow.deskflow
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
