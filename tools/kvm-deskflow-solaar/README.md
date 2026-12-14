@@ -8,7 +8,7 @@
 
 | 场景 | 桌面主力机（Deskflow Server） | 键盘（HHKB Hybrid） | 鼠标（MX Master 3S） | 便携副机（Deskflow Client） |
 | :--- | :--- | :--- | :--- | :--- |
-| **公司** | 公司 Linux | 有线直连公司 Linux（`Fn+Ctrl+0`） | **通道 1**：Bolt 接收器 | Mac（`dextermayhewdeMacBook-Pro.local`） |
+| **公司** | 公司 Linux（`fred`，Wayland / 无蓝牙） | 有线直连公司 Linux（`Fn+Ctrl+0`） | **通道 1**：Bolt 接收器 | Mac（`dextermayhewdeMacBook-Pro.local`） |
 | **家里** | 家里 Linux（`fredkeira-workstation`） | 有线直连家里 Linux（`Fn+Ctrl+0`） | **通道 3**：蓝牙直连家里 Linux | Mac（`dextermayhewdeMacBook-Pro.local`） |
 | **外出 / 单用 Mac** | 无 | 蓝牙通道（备胎） | **通道 2**：蓝牙直连 Mac（备胎） | Mac |
 
@@ -16,9 +16,11 @@
 
 ---
 
-## 二、公司 Linux 5 分钟复刻步骤
+## 二、标准初始化与复刻步骤
 
-> **极简原则**：只要公司内网能跑 **Deskflow**，公司电脑**完全不需要下载或安装 Solaar**（Linux 内核自带罗技 Bolt 接收器驱动，插上就能直接用）。只需从云端私有仓库 `git clone` 本目录，跑一条脚本即可。
+> **推荐直接走仓库根目录一键脚本**：Linux 跑 `./bootstrap/linux.sh`（同时装好 Deskflow 看门狗 + Wayland 剪贴板桥），Mac 跑 `./bootstrap/mac.sh`（同时装好 Deskflow + Hammerspoon 统一快捷键 + 剪贴板桥 LaunchAgent）。以下为本模块的分步说明。
+>
+> **极简原则**：只要公司内网能跑 **Deskflow**，公司电脑**完全不需要下载或安装 Solaar**（Linux 内核自带罗技 Bolt 接收器驱动，插上就能直接用）。
 
 ### 第 0 步：先测公司内网互通（最关键！）
 在公司 Linux 终端测试能否 ping 通 Mac（替换成 Mac 局域网 IP 或 `.local` 名称）：
@@ -39,25 +41,26 @@ chmod +x scripts/setup-linux.sh
 ./scripts/setup-linux.sh --wifi "<你的5GHz-WiFi名称>" --autostart --with-solaar
 ```
 
-### 第 2 步：Deskflow 界面 3 项必选配置
+### 第 2 步：Deskflow 界面 4 项必选配置
 打开 Deskflow（`flatpak run org.deskflow.deskflow`）：
 1. 模式选 **Use this computer's keyboard and mouse (Server)**。
-2. 点击 **Configure**，按实际桌面摆放把 `dextermayhewdeMacBook-Pro.local` 拖到左/右侧。
-3. 开启以下选项并点击 **Start**：
+2. 点击 **Configure**，按实际桌面摆放把 `dextermayhewdeMacBook-Pro.local` 拖到本机**紧挨着的格子**（不可留空格）。
+3. 双击 Mac 屏幕 → **Modifier keys**：**全部保持默认**（`Ctrl=Ctrl`、`Super=Super`，**不要互换**，统一快捷键由 Mac 端 Hammerspoon 接管）。
+4. 开启以下选项并点击 **Start**：
    - **Use relative mouse moves**：勾选（让 Mac 端系统鼠标跟踪速度/加速度生效，不必改鼠标 DPI）
-   - **Enable TLS encryption**：保持开启（家里与公司配置统一，防止公司局域网按键与剪贴板明文传输）
-   - **Clipboard sharing**：默认已开启（双向共享，默认上限 3MB，可按需调大）
+   - **Enable TLS encryption**：保持开启（家里与公司配置统一，防止公司局域网按键明文传输）
+   - **Clipboard sharing**：**Wayland（GNOME 46）下务必取消勾选**（改由 [`../wayland-clip-bridge/`](../wayland-clip-bridge/README.md) 接管，否则旧缓存会覆盖剪贴板）；仅 **X11 会话** 保持开启。
 
-### 第 3 步：Mac 端连接（只需装一次）
+### 第 3 步：Mac 端初始化（一键脚本，只需跑一次）
 ```bash
-brew tap deskflow/tap
-brew install deskflow
+cd ~/workstation-kit
+./bootstrap/mac.sh
 ```
-*(若从 GitHub Releases 下载 `.dmg` 提示“已损坏”，执行 `xattr -c /Applications/Deskflow.app`。)*
+*(自动安装 Deskflow 并加入登录项、安装 Hammerspoon 统一快捷键——含普通 App `Ctrl+C/V`、终端 `Ctrl+Shift+C/V`、单按 `Super_L`/`⌘` 呼出 Mission Control F3——以及配置剪贴板桥 LaunchAgent。)*
 
-- 首次运行按提示在 **系统设置 → 隐私与安全性 → 辅助功能** 中允许 Deskflow。
-- 模式选 **Client**，填入当前 Linux 的局域网 IP（或 `<Linux主机名>.local`），两边核对一次 TLS 指纹点 **Accept**。
-- 在公司与家里切换时，只需在 Mac 端切换 Server 地址即可。
+- 首次运行在 **系统设置 → 隐私与安全性 → 辅助功能** 中同时允许 **Deskflow** 与 **Hammerspoon**。
+- Deskflow 选 **Client**，填入当前 Linux 的局域网 IP（或 `<Linux主机名>.local`），两边核对一次 TLS 指纹点 **Accept**。
+- 在公司与家里切换时，只需在 Mac 端 Deskflow 切换 Server 地址，快捷键配置无需改动。
 
 ---
 
@@ -81,7 +84,7 @@ brew install deskflow
 本目录已作为独立模块集成在私有仓库 `dextermayhewjd/workstation-kit` 中（路径：`tools/kvm-deskflow-solaar/`）。在任意新电脑上只需：
 
 ```bash
-git clone https://github.com/dextermayhewjd/workstation-kit.git
-cd workstation-kit/tools/kvm-deskflow-solaar
-./scripts/setup-linux.sh --autostart
+git clone git@github.com:dextermayhewjd/workstation-kit.git ~/projects/workstation-kit
+cd ~/projects/workstation-kit
+./bootstrap/linux.sh   # Mac 端运行 ./bootstrap/mac.sh
 ```

@@ -2,7 +2,7 @@
 
 个人私有的跨设备工作站工具与配置集成仓库，沉淀在 **Linux（家里 / 公司）+ macOS** 之间复用的工具方案、装机清单与实战排障备忘。
 
-> **维护原则**：小而可执行；只存轻量纯文本、幂等脚本与模板；严禁提交任何私钥、证书、密码、Token 或大体积源码包。
+> **维护原则**：小而可执行；只存轻量纯文本、幂等脚本与模板；严禁提交任何私钥、证书、密码或大体积源码包（本仓库为私有仓库，仅 `wayland-clip-bridge/mac-config.json` 含局域网同步 Token；若改为公开务必先轮换）。
 
 ---
 
@@ -10,53 +10,92 @@
 
 | 目录 / 模块 | 适用平台 | 内容说明 |
 | :--- | :--- | :--- |
-| [`tools/kvm-deskflow-solaar/`](tools/kvm-deskflow-solaar/README.md) | Linux (Ubuntu X11/Wayland) + macOS | **Deskflow 软 KVM + Solaar**：一套 HHKB Hybrid + MX Master 3S 统一控制 Linux 主力机与 Mac，免切蓝牙、一键脚本与补丁 |
-| [`tools/wayland-clip-bridge/`](tools/wayland-clip-bridge/README.md) | Ubuntu 24.04 (GNOME 46 Wayland) + macOS | **GNOME Wayland 双向剪贴板桥**：补齐 GNOME 46 `InputCapture v1` 下 Deskflow 无法同步剪贴板的限制（走 Xwayland、无扩展无注销、Token 鉴权、支持文本与 Linux→Mac PNG 截图） |
-| [`bootstrap/`](bootstrap/README.md) | Ubuntu / macOS | 新机初始化清单模板（含 macOS `Brewfile` 起步模板与导出命令） |
-| [`notes/`](notes/README.md) | Linux / macOS | 实战踩坑速查卡（Wi-Fi 省电高延迟、Solaar udev 与中文主机名崩溃、HHKB 跨端快捷键透传） |
+| [`bootstrap/`](bootstrap/README.md) | Ubuntu / macOS | **新机一键初始化入口**（`linux.sh`、`mac.sh` 与 macOS `Brewfile`） |
+| [`tools/kvm-deskflow-solaar/`](tools/kvm-deskflow-solaar/README.md) | Linux (Ubuntu Wayland/X11) + macOS | **Deskflow 软 KVM + 看门狗 + Hammerspoon 快捷键 + Solaar**：一套 HHKB Hybrid + MX Master 3S 统一控制 Linux 与 Mac |
+| [`tools/wayland-clip-bridge/`](tools/wayland-clip-bridge/README.md) | Ubuntu 24.04 (GNOME 46 Wayland) + macOS | **GNOME Wayland 双向剪贴板桥**：走 Xwayland GTK3、无扩展无注销，补齐 GNOME 46 `InputCapture v1` 下 Deskflow 无法同步剪贴板的限制（支持文本与 Linux→Mac PNG 截图） |
+| [`notes/`](notes/README.md) | Linux / macOS | 实战踩坑与排障备忘卡（20 条排障记录、Wayland 剪贴板/卡键、NVIDIA 避坑、Wi-Fi 延迟、HHKB 快捷键） |
 
 ---
 
-## 新机一次性配置清单（之后全部自动）
+## 新机标准初始化（固化方案，之后全自动）
 
+### 1. Linux 主力机初始化（Ubuntu 24.04）
 ```bash
-# Linux（Ubuntu 24.04 GNOME Wayland）
-./bootstrap/linux.sh            # 可加 --wifi <SSID> / --with-solaar
-# Mac
-./bootstrap/mac.sh
-```
-两个脚本最后会打印仅需手动一次的界面步骤（Deskflow 布局、TLS 指纹、辅助功能授权）。
-
-| 组件 | 自动方式 | 检查命令 |
-| :--- | :--- | :--- |
-| Linux Deskflow | `systemd --user`：`deskflow`（崩溃重启）+ `deskflow-watchdog`（core 掉线自动重启） | `systemctl --user is-active deskflow deskflow-watchdog` |
-| Linux 剪贴板桥 | `systemctl --user` 服务 `clip-bridge` | `curl -s localhost:24801/health` |
-| Mac Deskflow | 登录项（`bootstrap/mac.sh` 自动添加） | — |
-| Mac 剪贴板桥 | LaunchAgent `com.workstationkit.clip-bridge` | `tail ~/Library/Logs/clip-bridge-mac.log` |
-| Mac 快捷键 | Hammerspoon `CGEventTap`（`workstation_linux_shortcuts.lua`）+ VS Code `keybindings.json` | 菜单栏 Hammerspoon → Console |
-
----
-
-## 高频场景速查
-
-### 1. 公司 Linux 新机 3 分钟复刻（不碰 Solaar 源码）
-```bash
-git clone https://github.com/dextermayhewjd/workstation-kit.git ~/workstation-kit
-cd ~/workstation-kit/tools/kvm-deskflow-solaar
+git clone git@github.com:dextermayhewjd/workstation-kit.git ~/projects/workstation-kit
+cd ~/projects/workstation-kit
 
 # 先测能否连通 Mac（能通直接用 Deskflow；内网隔离则用物理 USB 切换器）
 ping -c 5 dextermayhewdeMacBook-Pro.local
 
-# 有线网：
-./scripts/setup-linux.sh --autostart
-
-# 仅当 Linux 自己走 Wi-Fi 时（顺便关闭 Wi-Fi 省电；有线网不需要）：
-./scripts/setup-linux.sh --wifi "<公司5GHz-WiFi名称>" --autostart
+# 一键初始化：安装 Deskflow + systemd 自启与看门狗 + 剪贴板桥（可加 --wifi "<5GHz-SSID>" / --with-solaar）
+./bootstrap/linux.sh
 ```
 
-### 2. Mac 同步软件清单到本仓库（推荐在 Mac 上跑一次）
+> 若目标机器为 **X11 会话**（`echo $XDG_SESSION_TYPE` 输出 `x11`），Deskflow 原生剪贴板直接可用，可只运行 `./tools/kvm-deskflow-solaar/scripts/setup-linux.sh --autostart`，无需安装 `clip-bridge`。
+
+Linux 端首次需在 Deskflow 界面手动确认 1 次：
+1. 模式选 **Server**；点 **Configure** 把 `dextermayhewdeMacBook-Pro.local` 拖到本机**紧挨着的格子**（不可隔空）。
+2. 双击 Mac 屏幕 → **Modifier keys**：**全部保持默认**（`Ctrl=Ctrl`、`Super=Super`，**不要互换**，统一交由 Mac 端 Hammerspoon 转换）。
+3. 勾选 **Use relative mouse moves**，保持 **TLS** 开启；**Wayland 下取消勾选 Clipboard sharing**（改由 `clip-bridge` 接管，防旧缓存覆盖），X11 下保持勾选 → 点 **Start**。
+
+### 2. Mac 副机初始化（一次固化，家里与公司通用）
 ```bash
-git clone https://github.com/dextermayhewjd/workstation-kit.git ~/workstation-kit
+git clone git@github.com:dextermayhewjd/workstation-kit.git ~/workstation-kit
+cd ~/workstation-kit
+
+# 一键初始化：安装 Deskflow & 加入登录项 + Hammerspoon 统一快捷键 + VS Code 终端绑定 + clip-bridge LaunchAgent
+./bootstrap/mac.sh
+```
+
+Mac 端首次需手动确认 1 次：
+1. **系统设置 → 隐私与安全性 → 辅助功能**：同时勾选允许 **Deskflow** 与 **Hammerspoon**。
+2. Deskflow 选 **Client**，填当前 Linux 的局域网 IP（或 `<主机名>.local`），核对一次 TLS 指纹点 **Accept**。
+3. 确认 Terminal 顶部菜单「终端 → 安全键盘输入」**未勾选**。
+
+---
+
+## 双端统一键盘逻辑（已固化到 Mac Hammerspoon + VS Code）
+
+无论焦点在 Linux 还是 Mac，HHKB 使用同一套手法（且 Mac 原生 `⌘C/⌘V` 完整保留）：
+
+| 操作 | Linux | Mac（经 Deskflow + Hammerspoon） |
+| :--- | :--- | :--- |
+| 普通 App 复制 / 粘贴 / 剪切 | `Ctrl+C / V / X` | `Ctrl+C / V / X`（转 `⌘C / ⌘V / ⌘X`） |
+| 终端 复制 / 粘贴 | GNOME Terminal `Ctrl+Shift+C / V` | Terminal / iTerm2 等 `Ctrl+Shift+C / V` |
+| 终端 中断命令 / shell 行编辑 | `Ctrl+C` / `Ctrl+A/E/R/W` | 原样透传（`Ctrl+C` 仍为 SIGINT） |
+| VS Code 编辑器 / 内置终端 | 编辑器 `Ctrl+C/V`，终端 `Ctrl+Shift+C/V` | 与 Linux 一致（由 `keybindings.json` 按焦点区分） |
+| 窗口总览（活动概览 / F3 调度中心） | 单按 `Super_L` | 单按同一键（`⌘`, `code=55`, ≤0.35s 松开）→ Mission Control (`F3`) |
+| 豆包输入法 | `Ctrl+Shift+K` | `⌃⇧K` |
+
+---
+
+## 自动托管与自检
+
+| 组件 | 自动方式 | 检查命令 |
+| :--- | :--- | :--- |
+| Linux Deskflow | `systemd --user`：`deskflow`（崩溃重启）+ `deskflow-watchdog`（core 掉线自动重启） | `systemctl --user is-active deskflow deskflow-watchdog` |
+| Linux 剪贴板桥 | `systemd --user` 服务 `clip-bridge`（监听 `24801`） | `curl -s http://127.0.0.1:24801/health` |
+| Mac Deskflow | 登录项（`bootstrap/mac.sh` 自动添加） | `ss -tn \| grep ':24800 '`（Linux 端查） |
+| Mac 剪贴板桥 | LaunchAgent `com.workstationkit.clip-bridge` | `tail -n 10 ~/Library/Logs/clip-bridge-mac.log` |
+| Mac 快捷键 | Hammerspoon `CGEventTap`（`workstation_linux_shortcuts.lua`）+ VS Code `keybindings.json` | 菜单栏 Hammerspoon → Console（`tapEnabled=true`） |
+
+---
+
+## 公司（`fred`）↔ 家里（`fredkeira-workstation`）环境对照与切换
+
+| 维度 | 公司主力机（`fred`） | 家里主力机（`fredkeira-workstation`） |
+| :--- | :--- | :--- |
+| 硬件与外设 | RTX 4090、有线网（`enp5s0`）、**无蓝牙**、Logi Bolt（鼠标通道 1） | 有蓝牙（鼠标通道 3）、有线/5GHz Wi-Fi |
+| 显示会话 | **保持 Wayland**（Kernel 7.0 + NVIDIA 595 禁止 `WaylandEnable=false`，否则卡死） | 原方案为 **X11**（若为 Wayland 则同公司跑 `bootstrap/linux.sh`） |
+| 剪贴板通道 | 关闭 Deskflow Clipboard sharing → 走 `wayland-clip-bridge` | X11 下走 Deskflow 原生剪贴板（Mac 后台 `clip-bridge` 连不上公司 IP 不冲突） |
+| Deskflow 修饰键 | **保持默认（不互换）** | **必须保持默认（不互换）**，避免与 Mac 端 Hammerspoon 双重冲突 |
+| 切换时 Mac 操作 | Deskflow Client 填公司 IP（`192.168.130.88`） | Deskflow Client 切 `fredkeira-workstation.local`；快捷键无需任何改动 |
+
+---
+
+## Mac 同步软件清单（Brewfile）
+
+```bash
 cd ~/workstation-kit
 brew bundle dump --force --file=bootstrap/Brewfile
 git add bootstrap/Brewfile && git commit -m "Update macOS Brewfile" && git push
@@ -64,26 +103,20 @@ git add bootstrap/Brewfile && git commit -m "Update macOS Brewfile" && git push
 
 ---
 
-## 当前环境备注（`fred` 工作站：RTX 4090 / 有线网 / Wayland）
-- Linux 主力机（`fred`）：**有线网**（`enp5s0`），**无蓝牙**，使用 Logi Bolt 接收器（鼠标通道 1）。
-- **保持 Wayland，勿切 Xorg**：Kernel 7.0 + NVIDIA 595 驱动下强制 `WaylandEnable=false` 会导致卡死，详见 [`notes/nvidia-wayland-and-clipboard.md`](notes/nvidia-wayland-and-clipboard.md)。
-- **剪贴板共享**：GNOME 46 Wayland 下 Deskflow 仅负责键鼠，剪贴板由 [`tools/wayland-clip-bridge/`](tools/wayland-clip-bridge/README.md) 补齐。
-- Mac 走 Wi-Fi 时的延迟尖峰排查见 [`notes/linux-wifi-latency.md`](notes/linux-wifi-latency.md)。
-
----
-
 ## 仓库结构与扩充规范
 
 ```text
 workstation-kit/
-├── README.md                        # 总索引（每加一个模块在这里补一行）
+├── README.md                        # 总索引与标准初始化入口
 ├── .gitignore                       # 防敏感文件提交（.pem/.key/.env/token 等）
-├── tools/                           # 独立工具方案：1 个工具 = 1 个独立子目录
-│   ├── kvm-deskflow-solaar/         # Deskflow + Solaar 跨设备键鼠共享
-│   └── wayland-clip-bridge/         # GNOME 46 Wayland ↔ macOS 双向剪贴板桥
-├── bootstrap/                       # 新机装机清单（Brewfile / 系统基础包）
+├── bootstrap/                       # 新机一键初始化脚本与装机清单
 │   ├── README.md
-│   └── Brewfile
+│   ├── linux.sh                     # Ubuntu 一键初始化（Deskflow + 看门狗 + clip-bridge）
+│   ├── mac.sh                       # macOS 一键初始化（Deskflow + Hammerspoon + clip-bridge）
+│   └── Brewfile                     # macOS Homebrew 清单
+├── tools/                           # 独立工具方案：1 个工具 = 1 个独立子目录
+│   ├── kvm-deskflow-solaar/         # Deskflow + 看门狗 + Hammerspoon 快捷键 + Solaar
+│   └── wayland-clip-bridge/         # GNOME 46 Wayland ↔ macOS 双向剪贴板桥
 └── notes/                           # 短平快的踩坑备忘卡（只记不想踩第二次的坑）
     ├── README.md
     ├── linux-wifi-latency.md
@@ -96,5 +129,5 @@ workstation-kit/
 
 **新增内容规则**：
 1. 新工具放进 `tools/<工具名>/`，自带一份简短 `README.md` + 可重复执行的脚本/模板。
-2. 家里和公司有差异的值（IP、Wi-Fi 名、主机通道）一律通过参数或分环境模板隔离，绝不硬编码提交。
+2. 家里和公司有差异的值（IP、Wi-Fi 名、主机通道）尽量通过参数或分环境模板隔离。
 3. 新踩的坑超过 5 分钟才定位出来的，花 1 分钟在 `notes/` 记一张卡片，避免下次重复排查。
