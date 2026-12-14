@@ -3,3 +3,4 @@
 
 tap "deskflow/tap"
 brew "deskflow"
+cask "hammerspoon"
