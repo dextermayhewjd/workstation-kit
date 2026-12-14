@@ -32,7 +32,8 @@ echo "==> 3. 剪贴板桥客户端（LaunchAgent）"
 cat <<'EOF'
 
 首次需手动一次：
-  - 系统设置 → 隐私与安全性 → 辅助功能：允许 Deskflow
+  - 系统设置 → 隐私与安全性 → 辅助功能：同时允许【Deskflow】与【Hammerspoon】
+  - 点击顶部菜单栏 Hammerspoon 锤子图标 → Reload Config
   - Deskflow 选 Client，Server 填 Linux IP（如 192.168.130.88），核对 TLS 指纹点 Accept
-  - ⌘Q 重开常用 App，使快捷键生效
+  - 若之前跑过旧版脚本，⌘Q 重开 Terminal / 浏览器以清除旧菜单缓存
 EOF

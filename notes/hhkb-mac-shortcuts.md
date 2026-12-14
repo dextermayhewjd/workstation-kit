@@ -22,11 +22,12 @@
 然后 ⌘Q 重开相关 App。
 
 实现要点与坑：
-- 普通 App / Terminal：macOS「App 快捷键」（`NSUserKeyEquivalents`），改菜单项，Deskflow 注入的按键同样生效。**Karabiner 收不到 Deskflow 注入的事件，不要用它**。
-- **VS Code / Cursor 不能用全局 ⌃C**：菜单快捷键会抢在内置终端前面，导致终端里 ⌃C 无法中断。脚本把它们的菜单还原为 ⌘C/⌘V，再写入 `keybindings.json`（按 `terminalFocus` 区分编辑器与终端）。改写前自动备份为 `keybindings.json.bak`（原文件中的注释会丢失）。
-- Ghostty / WezTerm / kitty / Alacritty / Warp 不走 macOS 菜单，需在各自配置里设 `ctrl+shift+c/v`，脚本检测到会提示。
-- 应用后这些 App 里原来的 ⌘C/⌘V 不再生效（VS Code 除外），Mac 自带键盘也用 ⌃C/⌃V。
-- 只对有「拷贝/粘贴」菜单项的 App 生效；个别自绘菜单的 App 仍用 ⌘C/⌘V。
+- **为什么用 Hammerspoon（`CGEventTap`），而不用 Karabiner 或 `NSUserKeyEquivalents`**：
+  - **Karabiner**：只拦截物理 HID 键盘，收不到 Deskflow 软件注入的按键。
+  - **macOS 菜单快捷键（`NSUserKeyEquivalents`）**：在 Terminal / Chrome / Electron 中常被截胡或失效，且会顶掉原生 `⌘C/⌘V`。
+  - **Hammerspoon (`hs.eventtap`)**：工作在 Quartz `CGEventTap` 层，能拦截 Deskflow 注入的事件，通吃浏览器/微信/备忘录/所有主流终端（Terminal/iTerm2/Ghostty/WezTerm/kitty/Alacritty/Warp），**且原生 `⌘C/⌘V` 完好保留**（单用 Mac 键盘不受影响）。脚本会自动清理旧版 `NSUserKeyEquivalents` 防止冲突。
+- **首次授权**：需在 **系统设置 → 隐私与安全性 → 辅助功能** 中允许 **Hammerspoon**，然后点菜单栏锤子图标 **Reload Config**；同时确认 Mac Terminal 菜单「终端 → 安全键盘输入」未勾选（勾选后系统会拦截所有 eventtap）。
+- **VS Code / Cursor**：Hammerspoon 放行，由脚本写入 `keybindings.json`（按 `terminalFocus` 区分编辑器与内置终端）。改写前自动备份为 `keybindings.json.bak`（原文件中的注释会丢失）。
 
 ## 1. 备选：Deskflow 互换 `Ctrl` 与 `Super`（会影响终端 Ctrl 快捷键，不推荐与第 0 节同时用）
 在 Linux 端 Deskflow → **Configure → 双击 Mac 屏幕（`dextermayhewdeMacBook-Pro.local`）→ Modifier keys** 中，单独给 Mac 屏幕互换 `Ctrl` 与 `Super`（**完全不影响 Linux 本机按键**）：

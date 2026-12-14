@@ -1,44 +1,45 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 让 Mac 的复制粘贴与 Linux（GNOME Terminal + VS Code 默认）一致，HHKB 经 Deskflow 一套手法通用：
+# 在 Mac 上实现与 Linux 一致的复制粘贴（兼容 Deskflow 键鼠注入，通吃所有 App）：
 #
-#   场景                     复制        粘贴        中断
-#   普通 App                 ⌃C          ⌃V          -
-#   Terminal / iTerm2        ⌃⇧C         ⌃⇧V         ⌃C
-#   VS Code / Cursor 编辑器  ⌃C          ⌃V          -
-#   VS Code / Cursor 终端    ⌃⇧C         ⌃⇧V         ⌃C
+#   场景                     复制        粘贴        中断        说明
+#   普通 App（浏览器/微信等） ⌃C          ⌃V          -           Hammerspoon CGEventTap -> ⌘C/⌘V
+#   Terminal / iTerm2 等终端 ⌃⇧C         ⌃⇧V         ⌃C          Hammerspoon CGEventTap -> ⌘C/⌘V
+#   VS Code / Cursor 编辑器  ⌃C          ⌃V          -           keybindings.json
+#   VS Code / Cursor 终端    ⌃⇧C         ⌃⇧V         ⌃C          keybindings.json
 #
-# 原理：
-#   - 普通 App / 终端：macOS「App 快捷键」(NSUserKeyEquivalents) 改菜单项快捷键，
-#     对 Deskflow 注入的按键同样生效（Karabiner 收不到 Deskflow 的软件注入事件）。
-#   - VS Code/Cursor：菜单快捷键会抢在内置终端前面，若用全局 ⌃C 会让终端里 ⌃C 无法中断。
-#     所以把它们的菜单还原为 ⌘C/⌘V，改用 keybindings.json 按焦点区分编辑器与终端。
+# 特点：
+#   - 原生 ⌘C / ⌘V / ⌘X 完全保留，单用 Mac 键盘不受影响
+#   - 走 Quartz CGEventTap（Hammerspoon），能拦截 Deskflow 软件注入的按键（Karabiner 收不到）
+#   - 不依赖 macOS 菜单快捷键（旧版 NSUserKeyEquivalents 在 Terminal/Chrome/Electron 下易失效）
 #
 # 用法：./mac-linux-style-shortcuts.sh          应用（可重复执行）
 #       ./mac-linux-style-shortcuts.sh --undo   撤销
-# 生效：⌘Q 完全退出并重开相关 App。
 
-# 菜单标题必须与系统语言一致；中英文都写，不存在的标题会被忽略。
-COPY_TITLES=("Copy" "拷贝" "复制")
-PASTE_TITLES=("Paste" "粘贴")
-CUT_TITLES=("Cut" "剪切")
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+KIT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+LUA_SRC="$KIT_DIR/macos/hammerspoon-linux-shortcuts.lua"
 
-TERMINAL_DOMAINS=("com.apple.Terminal" "com.googlecode.iterm2")
-# VS Code 系：菜单还原为 ⌘，由 keybindings.json 接管
-EDITOR_DOMAINS=("com.microsoft.VSCode" "com.todesktop.230313mzl4w4u92")   # VS Code, Cursor
+HS_DIR="$HOME/.hammerspoon"
+HS_MOD="$HS_DIR/workstation_linux_shortcuts.lua"
+HS_INIT="$HS_DIR/init.lua"
+HS_MARKER='-- workstation-kit: linux-style copy/paste'
+
+# 旧版 NSUserKeyEquivalents 清理列表（防止旧菜单覆盖和 Hammerspoon 发出的 ⌘C/⌘V 冲突）
+OLD_TITLES=("Copy" "拷贝" "复制" "Paste" "粘贴" "Cut" "剪切")
+OLD_DOMAINS=(
+  "com.apple.Terminal"
+  "com.googlecode.iterm2"
+  "com.microsoft.VSCode"
+  "com.todesktop.230313mzl4w4u92"
+)
+
 EDITOR_KEYBINDINGS=(
   "$HOME/Library/Application Support/Code/User/keybindings.json"
   "$HOME/Library/Application Support/Cursor/User/keybindings.json"
 )
 
-# ^ = Control, $ = Shift, @ = Command
-set_titles() {  # domain key titles...
-  local domain="$1" key="$2"; shift 2
-  for t in "$@"; do defaults write "$domain" NSUserKeyEquivalents -dict-add "$t" "$key"; done
-}
-
-# 与 Linux VS Code 默认一致的绑定
 KB_PY='
 import json, os, re, shutil, sys
 path, mode = sys.argv[1], sys.argv[2]
@@ -53,8 +54,8 @@ sig = lambda e: (e.get("key"), e.get("command"))
 data = []
 if os.path.exists(path):
     raw = open(path, encoding="utf-8").read()
-    txt = re.sub(r"^\s*//.*$", "", raw, flags=re.M)        # 去掉整行注释
-    txt = re.sub(r",(\s*[\]}])", r"\1", txt)                # 去掉尾随逗号
+    txt = re.sub(r"^\s*//.*$", "", raw, flags=re.M)
+    txt = re.sub(r",(\s*[\]}])", r"\1", txt)
     try:
         data = json.loads(txt) if txt.strip() else []
     except Exception as e:
@@ -70,54 +71,100 @@ with open(path, "w", encoding="utf-8") as f:
 print(f"    {mode}: {path}")
 '
 
-apply() {
-  echo "==> 普通 App：⌃C / ⌃V / ⌃X"
-  set_titles -g '^c' "${COPY_TITLES[@]}"
-  set_titles -g '^v' "${PASTE_TITLES[@]}"
-  set_titles -g '^x' "${CUT_TITLES[@]}"
-
-  echo "==> 终端（Terminal / iTerm2）：⌃⇧C / ⌃⇧V，⌃C 保持中断"
-  for d in "${TERMINAL_DOMAINS[@]}"; do
-    set_titles "$d" '^$c' "${COPY_TITLES[@]}"
-    set_titles "$d" '^$v' "${PASTE_TITLES[@]}"
-  done
-
-  echo "==> VS Code / Cursor：菜单还原 ⌘，keybindings.json 按焦点区分编辑器/终端"
-  for d in "${EDITOR_DOMAINS[@]}"; do
-    set_titles "$d" '@c' "${COPY_TITLES[@]}"
-    set_titles "$d" '@v' "${PASTE_TITLES[@]}"
-    set_titles "$d" '@x' "${CUT_TITLES[@]}"
-  done
-  for kb in "${EDITOR_KEYBINDINGS[@]}"; do
-    [[ -d "$(dirname "$(dirname "$kb")")" ]] && python3 -c "$KB_PY" "$kb" apply
-  done
-
-  # 其他终端不走 macOS 菜单，需在各自配置里设置
-  for app in Ghostty WezTerm kitty Alacritty Warp; do
-    [[ -d "/Applications/$app.app" ]] && echo "    ⚠️ 检测到 $app：它不受本脚本影响，请在其配置中把 copy/paste 设为 ctrl+shift+c / ctrl+shift+v"
-  done
-
-  echo
-  echo "完成。请 ⌘Q 完全退出并重开 Terminal、VS Code 等 App 后生效。"
-}
-
 delete_key() {
   /usr/libexec/PlistBuddy -c "Delete :NSUserKeyEquivalents:$2" "$1" 2>/dev/null || true
 }
 
-undo() {
+cleanup_legacy_menu_shortcuts() {
   local global="$HOME/Library/Preferences/.GlobalPreferences.plist"
-  for t in "${COPY_TITLES[@]}" "${PASTE_TITLES[@]}" "${CUT_TITLES[@]}"; do
+  for t in "${OLD_TITLES[@]}"; do
     delete_key "$global" "$t"
-    for d in "${TERMINAL_DOMAINS[@]}" "${EDITOR_DOMAINS[@]}"; do
+    for d in "${OLD_DOMAINS[@]}"; do
       delete_key "$HOME/Library/Preferences/$d.plist" "$t"
     done
   done
+  killall cfprefsd 2>/dev/null || true
+}
+
+apply() {
+  echo "==> 1. 清理旧版菜单快捷键（恢复原生 ⌘C/⌘V，避免与 Hammerspoon 冲突）"
+  cleanup_legacy_menu_shortcuts
+
+  echo "==> 2. 安装/检查 Hammerspoon"
+  if [[ ! -d /Applications/Hammerspoon.app ]]; then
+    if command -v brew >/dev/null 2>&1; then
+      brew install --cask hammerspoon
+    else
+      echo "    未找到 Homebrew，请手动安装 Hammerspoon（https://www.hammerspoon.org）后重跑" >&2
+      exit 1
+    fi
+  else
+    echo "    已安装 /Applications/Hammerspoon.app"
+  fi
+
+  echo "==> 3. 写入 Hammerspoon 快捷键模块 ($HS_MOD)"
+  mkdir -p "$HS_DIR"
+  cp -f "$LUA_SRC" "$HS_MOD"
+  touch "$HS_INIT"
+  if ! grep -qF 'require("workstation_linux_shortcuts")' "$HS_INIT"; then
+    printf '\n%s\nrequire("workstation_linux_shortcuts")\n' "$HS_MARKER" >> "$HS_INIT"
+    echo "    已在 $HS_INIT 追加 require(\"workstation_linux_shortcuts\")"
+  else
+    echo "    $HS_INIT 已包含引用"
+  fi
+
+  # 加入登录项（可选，失败仅提示）
+  if ! osascript -e 'tell application "System Events" to get the name of every login item' 2>/dev/null | grep -q Hammerspoon; then
+    osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/Hammerspoon.app", hidden:true}' >/dev/null 2>&1 \
+      && echo "    已将 Hammerspoon 加入登录项" \
+      || echo "    ⚠️ 请在 Hammerspoon 偏好设置里手动勾选 Launch Hammerspoon at login"
+  fi
+
+  echo "==> 4. 配置 VS Code / Cursor keybindings.json"
+  for kb in "${EDITOR_KEYBINDINGS[@]}"; do
+    [[ -d "$(dirname "$(dirname "$kb")")" ]] && python3 -c "$KB_PY" "$kb" apply
+  done
+
+  echo "==> 5. 启动 / 重载 Hammerspoon"
+  open -a Hammerspoon 2>/dev/null || true
+  sleep 1
+  open -g "hammerspoon://reload" 2>/dev/null || true
+
+  cat <<'EOF'
+
+完成！首次使用必须做 1 次权限授权（约 15 秒）：
+  1. 系统设置 → 隐私与安全性 → 辅助功能：勾选开启【Hammerspoon】
+  2. 点击顶部菜单栏 Hammerspoon 锤子图标 → 【Reload Config】
+  3. 确认 Terminal 顶部菜单「终端 → 安全键盘输入」未勾选（勾选会拦截所有快捷键）
+  4. 若之前跑过旧版脚本，请 ⌘Q 重开 Terminal 和浏览器以清除旧菜单缓存
+
+生效后：
+  - 普通 App（浏览器/备忘录/微信等）：Ctrl+C / Ctrl+V / Ctrl+X 直接复制/粘贴/剪切（⌘C/⌘V 仍保留）
+  - Terminal / iTerm2：Ctrl+Shift+C / Ctrl+Shift+V 复制/粘贴，Ctrl+C 仍是中断
+  - VS Code：编辑器 Ctrl+C/V，内置终端 Ctrl+Shift+C/V、Ctrl+C 中断
+EOF
+}
+
+undo() {
+  echo "==> 1. 移除 Hammerspoon 模块与引用"
+  rm -f "$HS_MOD"
+  if [[ -f "$HS_INIT" ]]; then
+    python3 - "$HS_INIT" "$HS_MARKER" <<'PY'
+import sys
+p, marker = sys.argv[1], sys.argv[2]
+lines = open(p, encoding="utf-8").read().splitlines()
+out = [l for l in lines if l.strip() != marker and 'require("workstation_linux_shortcuts")' not in l]
+open(p, "w", encoding="utf-8").write("\n".join(out).strip() + ("\n" if out else ""))
+PY
+    open -g "hammerspoon://reload" 2>/dev/null || true
+  fi
+
+  echo "==> 2. 清理菜单快捷键与 VS Code 绑定"
+  cleanup_legacy_menu_shortcuts
   for kb in "${EDITOR_KEYBINDINGS[@]}"; do
     [[ -f "$kb" ]] && python3 -c "$KB_PY" "$kb" undo
   done
-  killall cfprefsd 2>/dev/null || true
-  echo "已撤销，请重开 App。"
+  echo "已撤销。请重开 Terminal / VS Code。"
 }
 
 case "${1:-}" in

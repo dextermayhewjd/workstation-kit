@@ -33,7 +33,7 @@
 | Linux 剪贴板桥 | `systemctl --user` 服务 `clip-bridge` | `curl -s localhost:24801/health` |
 | Mac Deskflow | 登录项（`bootstrap/mac.sh` 自动添加） | — |
 | Mac 剪贴板桥 | LaunchAgent `com.workstationkit.clip-bridge` | `tail ~/Library/Logs/clip-bridge-mac.log` |
-| Mac 快捷键 | 系统偏好，一次设置永久生效 | `defaults read -g NSUserKeyEquivalents` |
+| Mac 快捷键 | Hammerspoon `CGEventTap`（`workstation_linux_shortcuts.lua`）+ VS Code `keybindings.json` | 菜单栏 Hammerspoon → Console |
 
 ---
 

@@ -22,6 +22,7 @@
 | 16 | 测试时 `pkill -f "deskflow-core server"` 把自己的 shell 也杀了 | `-f` 匹配整条命令行，测试命令本身含该字符串 | 用 `pgrep -x deskflow-core` 精确匹配进程名（看门狗已改） |
 | 17 | 终端/agy 里按 `/` 变成 `?`（Shift 卡死 / Stuck Shift） | ① Deskflow GNOME Wayland Server 上游 Bug（`#9011` / `#10278`）：跨屏或按 `Ctrl+Shift+C/V` 时丢失 `Shift Up`；② 14:56 HHKB 在 `usb 1-4` 1 秒内连断重连两次；③ OpenWhispr 经 `ydotool` 虚拟键盘注入 `Ctrl+Shift+V` 与物理键盘修饰键叠加 | **应急**：左右 Shift 各按一下松开；无效则 `systemctl --user restart deskflow`。<br>**排查**：检查 HHKB USB 线松动、跨屏前松开修饰键。<br>**若频发**：停用 Deskflow，改用 **2 进 1 出硬件 USB 切换器 + `clip-bridge`**（0 卡键 + 剪贴板照常同步） |
 | 18 | Deskflow 日志报 `version check server error: status code 500` / `Server error` | Deskflow 官网更新检查 API 临时故障（`api.deskflow.org/version`） | 无害、不影响本地使用；可在 Deskflow 设置里关闭更新检查（`enableUpdateCheck=false`）消除干扰 |
+| 19 | Mac 端按 `Ctrl+C/V`（普通 App）和 `Ctrl+Shift+C/V`（Terminal）不生效，Mac 仍只认 `⌘C/⌘V` | 第一版 `mac-linux-style-shortcuts.sh` 用的 `NSUserKeyEquivalents` 菜单快捷键在 Terminal / Chrome / Electron 下常被截胡或失效，且会顶掉原生 `⌘C/⌘V` | **改方案**：改用 **Hammerspoon（`hs.eventtap` / `CGEventTap`）** 直接把普通 App 的 `⌃C/V/X` 和终端的 `⌃⇧C/V` 转成 `⌘C/V/X`（保留原生 `⌘C/V`、兼容 Deskflow 软件注入）；VS Code 仍由 `keybindings.json` 接管 |
 
 ## 快速自检
 ```bash
