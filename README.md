@@ -68,6 +68,7 @@ workstation-kit/
     ├── README.md
     ├── linux-wifi-latency.md
     ├── nvidia-wayland-and-clipboard.md
+    ├── deskflow-wayland-gnome.md
     ├── solaar-bluetooth-and-utf8.md
     └── hhkb-mac-shortcuts.md
 ```

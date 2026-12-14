@@ -61,9 +61,13 @@ brew install deskflow
 
 ---
 
+> [!IMPORTANT]
+> **GNOME Wayland（Ubuntu 24.04 / GNOME 46）下 Deskflow 原生剪贴板不可用**，只负责键鼠；剪贴板请配合 [`../wayland-clip-bridge/`](../wayland-clip-bridge/README.md)。Wayland 下的其他坑（屏幕需相邻、portal 会话断开等）见 [`../../notes/deskflow-wayland-gnome.md`](../../notes/deskflow-wayland-gnome.md)。上面的剪贴板说明仅适用于 X11 会话。
+
 ## 三、延迟优化与排障速查
 
-详细排查与实测命令已拆分为 3 张独立备忘卡：
+详细排查与实测命令已拆分为独立备忘卡：
+- **GNOME Wayland 下 Deskflow 踩坑（布局、断连、托盘、告警）**：[`../../notes/deskflow-wayland-gnome.md`](../../notes/deskflow-wayland-gnome.md)
 - **Wi-Fi 省电 / 2.4GHz 卡顿尖峰优化**：[`../../notes/linux-wifi-latency.md`](../../notes/linux-wifi-latency.md)
 - **HHKB 透传 `Ctrl+Shift+K`（豆包输入法）与 Mac 指针手感**：[`../../notes/hhkb-mac-shortcuts.md`](../../notes/hhkb-mac-shortcuts.md)
 - **Solaar udev 权限、1.1.20 中文主机名补丁与通道编号**：[`../../notes/solaar-bluetooth-and-utf8.md`](../../notes/solaar-bluetooth-and-utf8.md)
