@@ -17,8 +17,9 @@
 --      - Any combo (Cmd+Tab, Cmd+Space, Cmd+Q, Cmd+Click, Cmd+Scroll, ...) works untouched.
 --      - Uses Apple's built-in `/usr/bin/open -a "Mission Control"` (no private SkyLight API breakage).
 --
--- Debug tip (in Hammerspoon Console):
---   _G._wkDebug = true   -- print received modifier flags/keycodes in real time
+-- Built-in diagnostics (run in Hammerspoon Console, or via `open -g hammerspoon://wk-check` / `wk-probe`):
+--   _G.wkCheck()       -- print health report (accessibility, Secure Input, modifier mismatch hint)
+--   _G.wkProbe(15)     -- log raw keyDown/keyUp/flagsChanged for 15s (auto-stops) & highlight Alt/Cmd mismatches
 
 local eventtap = hs.eventtap
 local types = eventtap.event.types
@@ -50,7 +51,18 @@ local PASSTHROUGH_APPS = {
   ["com.todesktop.230313mzl4w4u92"] = true, -- Cursor
 }
 
+-- Runtime telemetry for instant Alt/Cmd mismatch diagnosis
+local stats = {
+  lastSoloMod = nil,      -- "cmd" | "alt" | "ctrl" | "shift"
+  lastSoloCode = nil,
+  lastSoloAt = nil,
+  oppositeModTaps = 0,    -- taps of the other key (alt when expecting cmd, or cmd when expecting alt)
+  mcTriggers = 0,
+  copyPasteRemaps = 0,
+}
+
 local function sendCmd(key)
+  stats.copyPasteRemaps = stats.copyPasteRemaps + 1
   return true, {
     newKeyEvent({ "cmd" }, key, true),
     newKeyEvent({ "cmd" }, key, false),
@@ -58,28 +70,116 @@ local function sendCmd(key)
 end
 
 local function triggerMissionControl()
+  stats.mcTriggers = stats.mcTriggers + 1
   if _G._wkDebug then
-    hs.printf("[workstation-kit] triggering Mission Control (tap-%s)", MC_TAP_MOD)
+    hs.printf("[workstation-kit] triggering Mission Control (tap-%s, total=%d)", MC_TAP_MOD, stats.mcTriggers)
   end
   -- Public, stable across all macOS versions (unlike private hs.spaces APIs)
   hs.task.new("/usr/bin/open", nil, { "-a", "Mission Control" }):start()
 end
 
-local function onlyTargetModifierDown(flags)
-  if MC_TAP_MOD == "cmd" then
-    return flags.cmd and not flags.ctrl and not flags.alt and not flags.shift and not flags.fn
-  else
-    return flags.alt and not flags.ctrl and not flags.cmd and not flags.shift and not flags.fn
+local function soloModifierName(flags)
+  local active = nil
+  for _, name in ipairs({ "cmd", "alt", "ctrl", "shift", "fn" }) do
+    if flags[name] then
+      if active then return nil end -- more than one modifier down
+      active = name
+    end
   end
+  return active
 end
 
 local function noModifiersDown(flags)
   return not flags.cmd and not flags.ctrl and not flags.alt and not flags.shift and not flags.fn
 end
 
--- Register URL reload handler so `open -g hammerspoon://reload` actually works
+-- Diagnostic health check: detects Accessibility, Secure Input, and Alt/Cmd mismatches
+function _G.wkCheck()
+  local tapOk = _G._wkClipTap and _G._wkClipTap:isEnabled() or false
+  local secureInput = eventtap.isSecureInputEnabled and eventtap.isSecureInputEnabled() or false
+  local app = hs.application.frontmostApplication()
+  local bid = app and app:bundleID() or "(unknown)"
+  local expected = MC_TAP_MOD
+  local opposite = (MC_TAP_MOD == "cmd") and "alt" or "cmd"
+
+  hs.printf("========== [workstation-kit] Diagnostic Report ==========")
+  hs.printf("  tapEnabled          : %s%s", tostring(tapOk), tapOk and "" or "  <-- ERROR: grant Accessibility to Hammerspoon!")
+  hs.printf("  secureInputEnabled  : %s%s", tostring(secureInput), secureInput and "  <-- WARNING: blocks all shortcuts (uncheck Terminal -> Secure Keyboard Entry)" or "")
+  hs.printf("  frontmostApp        : %s", bid)
+  hs.printf("  configured MC tap   : %s (cmd=code 55/54, alt=code 58/61)", expected)
+  hs.printf("  counters            : copyPasteRemaps=%d, mcTriggers=%d, oppositeModTaps(%s)=%d",
+    stats.copyPasteRemaps, stats.mcTriggers, opposite, stats.oppositeModTaps)
+  if stats.lastSoloMod then
+    hs.printf("  last solo modifier  : %s (code=%s)", stats.lastSoloMod, tostring(stats.lastSoloCode))
+  else
+    hs.printf("  last solo modifier  : (none received yet)")
+  end
+  if stats.oppositeModTaps > 0 and stats.mcTriggers == 0 then
+    hs.printf("  [HINT] Received %d solo '%s' taps but 0 '%s' triggers!", stats.oppositeModTaps, opposite, expected)
+    hs.printf("         Possible cause: HHKB Alt/◇ swap changed, or Deskflow Modifier keys were swapped on Linux.")
+  end
+  hs.printf("  Tip: run `_G.wkProbe(15)` to inspect live Alt/Cmd/Ctrl events for 15s.")
+  hs.printf("=========================================================")
+end
+
+-- Live modifier & key probe (auto-stops after `seconds`, default 15s)
+function _G.wkProbe(seconds)
+  local duration = tonumber(seconds) or 15
+  if _G._wkProbeTap then
+    _G._wkProbeTap:stop()
+    _G._wkProbeTap = nil
+  end
+  if _G._wkProbeTimer then
+    _G._wkProbeTimer:stop()
+    _G._wkProbeTimer = nil
+  end
+
+  local expected = MC_TAP_MOD
+  local opposite = (MC_TAP_MOD == "cmd") and "alt" or "cmd"
+  hs.printf("[workstation-kit] Probe started for %ds. Press your target key (Alt/Cmd/Ctrl+C) now...", duration)
+  hs.alert.show(string.format("Key Probe active (%ds)", duration), 2)
+
+  _G._wkProbeTap = eventtap.new({ types.keyDown, types.keyUp, types.flagsChanged }, function(e)
+    local et = e:getType()
+    local code = e:getKeyCode()
+    local fl = e:getFlags()
+    local solo = soloModifierName(fl)
+    local note = ""
+    if et == types.flagsChanged then
+      if solo == expected then
+        note = string.format("  [OK: matches MC_TAP_MOD='%s']", expected)
+      elseif solo == opposite then
+        note = string.format("  [MISMATCH: got '%s', script expects '%s'! Check HHKB keymap or Deskflow modifiers]", opposite, expected)
+      elseif solo == "ctrl" then
+        note = "  [Ctrl modifier]"
+      end
+    end
+    hs.printf("[wk-probe] type=%d code=%d flags=%s%s", et, code, hs.inspect(fl):gsub("%s+", " "), note)
+    return false
+  end)
+  _G._wkProbeTap:start()
+
+  _G._wkProbeTimer = hs.timer.doAfter(duration, function()
+    if _G._wkProbeTap then
+      _G._wkProbeTap:stop()
+      _G._wkProbeTap = nil
+    end
+    hs.printf("[workstation-kit] Probe finished.")
+  end)
+end
+
+-- Register URL handlers for terminal/script automation
 hs.urlevent.bind("reload", function()
   hs.reload()
+end)
+hs.urlevent.bind("wk-check", function()
+  hs.openConsole(true)
+  _G.wkCheck()
+end)
+hs.urlevent.bind("wk-probe", function()
+  hs.openConsole(true)
+  _G.wkCheck()
+  _G.wkProbe(15)
 end)
 
 -- Stop previous instances cleanly on Hammerspoon reload
@@ -91,9 +191,14 @@ if _G._wkClipTapGuard then
   _G._wkClipTapGuard:stop()
   _G._wkClipTapGuard = nil
 end
+if _G._wkProbeTap then
+  _G._wkProbeTap:stop()
+  _G._wkProbeTap = nil
+end
 
 local mcTapCandidate = false
 local mcTapDownAt = 0
+local otherSoloCandidate = nil
 
 local watchedEvents = {
   types.keyDown,
@@ -107,18 +212,22 @@ local watchedEvents = {
 _G._wkClipTap = eventtap.new(watchedEvents, function(event)
   local etype = event:getType()
 
-  -- Mouse clicks or scrolling cancel any pending modifier tap (e.g., Opt/Cmd+Click or Scroll)
+  -- Mouse clicks or scrolling cancel any pending modifier tap (e.g., Cmd+Click / Cmd+Scroll)
   if etype ~= types.keyDown and etype ~= types.flagsChanged then
     mcTapCandidate = false
+    otherSoloCandidate = nil
     return false
   end
 
   if etype == types.flagsChanged then
     local flags = event:getFlags()
+    local code = event:getKeyCode()
+    local solo = soloModifierName(flags)
+
     if _G._wkDebug then
       hs.printf(
         "[workstation-kit] flagsChanged code=%d alt=%s cmd=%s ctrl=%s shift=%s",
-        event:getKeyCode(),
+        code,
         tostring(flags.alt or false),
         tostring(flags.cmd or false),
         tostring(flags.ctrl or false),
@@ -126,25 +235,46 @@ _G._wkClipTap = eventtap.new(watchedEvents, function(event)
       )
     end
 
-    if onlyTargetModifierDown(flags) then
+    if solo == MC_TAP_MOD then
+      stats.lastSoloMod = solo
+      stats.lastSoloCode = code
+      stats.lastSoloAt = hs.timer.secondsSinceEpoch()
+      otherSoloCandidate = nil
       if not mcTapCandidate then
         mcTapCandidate = true
-        mcTapDownAt = hs.timer.secondsSinceEpoch()
+        mcTapDownAt = stats.lastSoloAt
       end
-    elseif mcTapCandidate and noModifiersDown(flags) then
-      local elapsed = hs.timer.secondsSinceEpoch() - mcTapDownAt
+    elseif solo then
+      -- Track opposite modifier taps so _G.wkCheck() can flag Alt/Cmd mismatch immediately
+      stats.lastSoloMod = solo
+      stats.lastSoloCode = code
+      stats.lastSoloAt = hs.timer.secondsSinceEpoch()
       mcTapCandidate = false
-      if elapsed <= MC_TAP_MAX_SEC then
-        hs.timer.doAfter(0, triggerMissionControl)
+      otherSoloCandidate = solo
+    elseif noModifiersDown(flags) then
+      if mcTapCandidate then
+        local elapsed = hs.timer.secondsSinceEpoch() - mcTapDownAt
+        mcTapCandidate = false
+        if elapsed <= MC_TAP_MAX_SEC then
+          hs.timer.doAfter(0, triggerMissionControl)
+        end
+      elseif otherSoloCandidate then
+        local opposite = (MC_TAP_MOD == "cmd") and "alt" or "cmd"
+        if otherSoloCandidate == opposite then
+          stats.oppositeModTaps = stats.oppositeModTaps + 1
+        end
+        otherSoloCandidate = nil
       end
     else
       mcTapCandidate = false
+      otherSoloCandidate = nil
     end
     return false
   end
 
   -- Any normal keyDown cancels pending Mission Control tap
   mcTapCandidate = false
+  otherSoloCandidate = nil
 
   local flags = event:getFlags()
   -- Fast path: only care about Ctrl+C/V/X (and Ctrl+Shift+C/V in terminals) without Cmd/Alt

@@ -22,6 +22,7 @@ Unified workflow for running one HHKB Hybrid + MX Master 3S across Linux (Ubuntu
 | New Ubuntu **X11** host | Run `./tools/kvm-deskflow-solaar/scripts/setup-linux.sh --autostart` only (keep Deskflow native clipboard) |
 | New or existing **macOS** client | Run `./bootstrap/mac.sh` (installs Deskflow + login item + Hammerspoon + VS Code bindings + `clip-bridge` LaunchAgent) |
 | Update Mac shortcuts only | Run `./tools/kvm-deskflow-solaar/scripts/mac-linux-style-shortcuts.sh` (`--undo` to revert) |
+| Diagnose Mac Alt/Command/Ctrl issues | Run `./tools/kvm-deskflow-solaar/scripts/mac-diagnose-shortcuts.sh --probe` (or `_G.wkCheck()` / `_G.wkProbe(15)` in Hammerspoon Console) |
 | Switching office ↔ home | Verify host checklist below; never swap Deskflow modifiers |
 
 ---
@@ -84,9 +85,9 @@ Unified workflow for running one HHKB Hybrid + MX Master 3S across Linux (Ubuntu
 | Connected, but cursor won't cross to Mac (`no input capture pointer barriers found`) | Screens not adjacent in Deskflow Configure grid | Drag Mac screen directly next to Linux screen in Configure |
 | Deskflow drops (`portal input capture session was closed, exiting`) | GNOME closed Wayland EIS session | Handled automatically by `deskflow-watchdog` (~45s); manual: `systemctl --user restart deskflow` (service uses `flatpak kill` because Flatpak spawns a separate scope) |
 | Pressing `/` outputs `?` (Stuck Shift) | Deskflow GNOME Wayland bug (`#9011`/`#10278`), often triggered with HHKB USB bounce or `ydotool` paste | Tap Left + Right Shift to clear; else `systemctl --user restart deskflow`. If frequent, use 2-in-1 USB switch + keep `clip-bridge` ([deskflow-wayland-gnome.md](../../../notes/deskflow-wayland-gnome.md)) |
-| Mac shortcuts / tap-Cmd F3 not firing | Hammerspoon not reloaded, `tapEnabled=false`, Secure Keyboard Entry on, or wrong modifier | Re-run `mac-linux-style-shortcuts.sh`; check Accessibility; probe raw events in Hammerspoon Console: `local t=hs.eventtap.event.types; _G._dbg=hs.eventtap.new({t.keyDown,t.keyUp,t.flagsChanged},function(e) print("type="..e:getType().." code="..e:getKeyCode().." flags="..hs.inspect(e:getFlags())) return false end):start()` |
+| Mac shortcuts / Alt / Command / tap-Cmd F3 not firing or swapped | Hammerspoon not reloaded, `tapEnabled=false`, Secure Keyboard Entry on, legacy `NSUserKeyEquivalents`, or `alt`/`cmd` mismatch (HHKB keymap or Deskflow modifier swap) | Run `./tools/kvm-deskflow-solaar/scripts/mac-diagnose-shortcuts.sh --probe` (runs `_G.wkCheck()` + 15s live `_G.wkProbe` marking `[OK]` vs `[MISMATCH]`); see [macos-modifier-diagnostics.md](../../../notes/macos-modifier-diagnostics.md) |
 | Ping spikes (50–170ms) over Wi-Fi | Linux Wi-Fi powersave or Mac Wi-Fi sleep | See [linux-wifi-latency.md](../../../notes/linux-wifi-latency.md) |
-| Full incident history | All 20 verified incidents & fixes on `fred` | See [failure-log-2026-12-fred.md](../../../notes/failure-log-2026-12-fred.md) |
+| Exact error string lookup & full incident log | All verbatim error logs & 20 verified incidents on `fred` | See [macos-modifier-diagnostics.md](../../../notes/macos-modifier-diagnostics.md) and [failure-log-2026-12-fred.md](../../../notes/failure-log-2026-12-fred.md) |
 
 ---
 

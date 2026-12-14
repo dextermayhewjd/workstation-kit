@@ -10,3 +10,4 @@
 | [hhkb-mac-shortcuts.md](hhkb-mac-shortcuts.md) | HHKB 通过 Deskflow 透传 `Ctrl+Shift+K`（豆包输入法）与 Mac 修饰键手感要点 |
 | [deskflow-wayland-gnome.md](deskflow-wayland-gnome.md) | GNOME Wayland 下 Deskflow 最终可用组合、屏幕布局、断连/托盘/卡 Shift 等坑与兜底方案 |
 | [failure-log-2026-12-fred.md](failure-log-2026-12-fred.md) | 2026-12 在 `fred` 上配置 Deskflow + 剪贴板的 20 次失败（含 Stuck Shift 与 Mac 快捷键）、根因与后续办法 |
+| [macos-modifier-diagnostics.md](macos-modifier-diagnostics.md) | 真实报错原文指纹库 + macOS Alt / Command 修饰键异常一键自检与实时抓包方案（`wkCheck` / `wkProbe`） |

@@ -78,7 +78,7 @@ Mac 端首次需手动确认 1 次：
 | Linux 剪贴板桥 | `systemd --user` 服务 `clip-bridge`（监听 `24801`） | `curl -s http://127.0.0.1:24801/health` |
 | Mac Deskflow | 登录项（`bootstrap/mac.sh` 自动添加） | `ss -tn \| grep ':24800 '`（Linux 端查） |
 | Mac 剪贴板桥 | LaunchAgent `com.workstationkit.clip-bridge` | `tail -n 10 ~/Library/Logs/clip-bridge-mac.log` |
-| Mac 快捷键 | Hammerspoon `CGEventTap`（`workstation_linux_shortcuts.lua`）+ VS Code `keybindings.json` | 菜单栏 Hammerspoon → Console（`tapEnabled=true`） |
+| Mac 快捷键 | Hammerspoon `CGEventTap`（`workstation_linux_shortcuts.lua`）+ VS Code `keybindings.json` | `./tools/kvm-deskflow-solaar/scripts/mac-diagnose-shortcuts.sh`（加 `--probe` 抓包查 Alt/Cmd） |
 
 ---
 
@@ -129,6 +129,7 @@ workstation-kit/
     ├── nvidia-wayland-and-clipboard.md
     ├── deskflow-wayland-gnome.md
     ├── failure-log-2026-12-fred.md
+    ├── macos-modifier-diagnostics.md
     ├── solaar-bluetooth-and-utf8.md
     └── hhkb-mac-shortcuts.md
 ```

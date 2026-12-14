@@ -12,7 +12,7 @@
 - Linux 一键初始化（Ubuntu 24.04 GNOME Wayland）：`./bootstrap/linux.sh`
 - Mac 一键初始化（家里与公司通用）：`./bootstrap/mac.sh`
 - 人类阅读总索引：[`README.md`](README.md)
-- 排障与踩坑记录：[`notes/README.md`](notes/README.md)（完整排障时间线见 [`notes/failure-log-2026-12-fred.md`](notes/failure-log-2026-12-fred.md)）
+- 排障与踩坑记录：[`notes/README.md`](notes/README.md)（完整排障时间线见 [`notes/failure-log-2026-12-fred.md`](notes/failure-log-2026-12-fred.md)，报错原文指纹与 macOS Alt/Command 一键诊断见 [`notes/macos-modifier-diagnostics.md`](notes/macos-modifier-diagnostics.md)）
 
 ---
 
