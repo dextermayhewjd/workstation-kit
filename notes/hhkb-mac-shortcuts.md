@@ -1,15 +1,32 @@
 # HHKB + Deskflow 跨端快捷键与手感要点
 
-## 0. 推荐：Linux 风格复制粘贴（Ctrl+C/V，终端 Ctrl+Shift+C/V）
-在 Mac 上运行（仓库已 `git pull`）：
+## 0. 推荐：一套键盘手法通用 Linux 与 Mac
+
+目标：HHKB 经 Deskflow 操作两台机器时，复制粘贴按 **Linux 习惯**统一：
+
+| 场景 | Linux（`fred`） | Mac（应用脚本后） |
+| :--- | :--- | :--- |
+| 普通 App 复制 / 粘贴 / 剪切 | `Ctrl+C / V / X` | `⌃C / ⌃V / ⌃X` |
+| 终端 复制 / 粘贴 | GNOME Terminal `Ctrl+Shift+C / V` | Terminal、iTerm2 `⌃⇧C / ⌃⇧V` |
+| 终端 中断 | `Ctrl+C` | `⌃C` |
+| VS Code 编辑器 | `Ctrl+C / V`（默认） | `⌃C / ⌃V`（keybindings.json） |
+| VS Code 内置终端 | `Ctrl+Shift+C / V`，`Ctrl+C` 中断（默认） | 同左（keybindings.json） |
+| shell 行编辑 `Ctrl+A/E/R/W` 等 | 原样 | 原样（不做修饰键互换） |
+| 豆包输入法 | `Ctrl+Shift+K` | `⌃⇧K` |
+
+在 Mac 上运行（`bootstrap/mac.sh` 已包含）：
 ```bash
-~/workstation-kit/tools/kvm-deskflow-solaar/scripts/mac-linux-style-shortcuts.sh        # 应用
+~/workstation-kit/tools/kvm-deskflow-solaar/scripts/mac-linux-style-shortcuts.sh        # 应用（可重复执行）
 ~/workstation-kit/tools/kvm-deskflow-solaar/scripts/mac-linux-style-shortcuts.sh --undo # 撤销
 ```
-- 所有 App：`⌃C / ⌃V / ⌃X` = 拷贝 / 粘贴 / 剪切；Terminal、iTerm2：`⌃⇧C / ⌃⇧V`，`⌃C` 仍为中断。
-- 原理是 macOS「App 快捷键」（`NSUserKeyEquivalents`），改的是菜单项，所以 Deskflow 注入的按键同样生效；**Karabiner 收不到 Deskflow 的软件注入事件，不要用它**。
-- 不改 Deskflow 修饰键（保持默认，不做下方第 1 节的互换），终端里 `Ctrl+A/E/R` 等 shell 快捷键不受影响，豆包仍为 `⌃⇧K`。
-- 限制：只对有「拷贝/粘贴」菜单项的 App 生效；个别自绘菜单的 App（部分 Electron/游戏）可能无效，仍可用 ⌘C/⌘V。应用后需 ⌘Q 重开 App。
+然后 ⌘Q 重开相关 App。
+
+实现要点与坑：
+- 普通 App / Terminal：macOS「App 快捷键」（`NSUserKeyEquivalents`），改菜单项，Deskflow 注入的按键同样生效。**Karabiner 收不到 Deskflow 注入的事件，不要用它**。
+- **VS Code / Cursor 不能用全局 ⌃C**：菜单快捷键会抢在内置终端前面，导致终端里 ⌃C 无法中断。脚本把它们的菜单还原为 ⌘C/⌘V，再写入 `keybindings.json`（按 `terminalFocus` 区分编辑器与终端）。改写前自动备份为 `keybindings.json.bak`（原文件中的注释会丢失）。
+- Ghostty / WezTerm / kitty / Alacritty / Warp 不走 macOS 菜单，需在各自配置里设 `ctrl+shift+c/v`，脚本检测到会提示。
+- 应用后这些 App 里原来的 ⌘C/⌘V 不再生效（VS Code 除外），Mac 自带键盘也用 ⌃C/⌃V。
+- 只对有「拷贝/粘贴」菜单项的 App 生效；个别自绘菜单的 App 仍用 ⌘C/⌘V。
 
 ## 1. 备选：Deskflow 互换 `Ctrl` 与 `Super`（会影响终端 Ctrl 快捷键，不推荐与第 0 节同时用）
 在 Linux 端 Deskflow → **Configure → 双击 Mac 屏幕（`dextermayhewdeMacBook-Pro.local`）→ Modifier keys** 中，单独给 Mac 屏幕互换 `Ctrl` 与 `Super`（**完全不影响 Linux 本机按键**）：
