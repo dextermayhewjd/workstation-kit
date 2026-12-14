@@ -12,7 +12,7 @@
 | VS Code 编辑器 | `Ctrl+C / V`（默认） | `⌃C / ⌃V`（keybindings.json） |
 | VS Code 内置终端 | `Ctrl+Shift+C / V`，`Ctrl+C` 中断（默认） | 同左（keybindings.json） |
 | shell 行编辑 `Ctrl+A/E/R/W` 等 | 原样 | 原样（不做修饰键互换） |
-| 窗口总览（活动概览 / F3 调度中心） | 单按空格左侧 `Super_L` | 单按同一键（左 `⌘`，≤0.35s 松开）→ Mission Control (`F3`) |
+| 窗口总览（活动概览 / F3 调度中心） | HHKB 已在硬件软件里对调左下 `Alt` 与 `◇`（最左下=`Super_L`，空格左侧=`Alt_L`） | 单按空格左侧键（左 `⌥`，keycode 58，≤0.35s 松开）→ Mission Control (`F3`) |
 | 豆包输入法 | `Ctrl+Shift+K` | `⌃⇧K` |
 
 在 Mac 上运行（`bootstrap/mac.sh` 已包含）：

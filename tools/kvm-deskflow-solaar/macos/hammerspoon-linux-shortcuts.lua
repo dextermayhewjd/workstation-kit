@@ -11,10 +11,10 @@
 --          Passed through untouched (handled by keybindings.json via terminalFocus)
 --      - Native Cmd+C / Cmd+V / Cmd+X remain intact everywhere.
 --
---   2. Window Overview (unified with Linux GNOME Super_L Activities Overview):
---      - Tap-only Left Command (keycode 55, sent by Linux Super_L / HHKB key left of Space):
+--   2. Window Overview (unified with Linux GNOME Activities Overview):
+--      - Tap-only Left Option (keycode 58, sent by Linux Alt_L = HHKB key left of Space after Alt/◇ swap):
 --          Release within 0.35s without pressing any other key/mouse --> Mission Control (Mac F3)
---      - Any combo (Cmd+Tab, Cmd+Space, Cmd+Q, Cmd+Click, Cmd+Scroll, ...) works untouched.
+--      - Any combo (Opt+key, Opt+Click, ...) works untouched.
 
 local eventtap = hs.eventtap
 local types = eventtap.event.types
@@ -25,9 +25,9 @@ local KEY_V = hs.keycodes.map["v"]
 local KEY_X = hs.keycodes.map["x"]
 
 -- Tap-only key for Mission Control:
---   "cmd" -> Left Command (keycode 55, Linux Super_L)
---   "alt" -> Left Option  (keycode 58, Linux Alt_L, if swapped at hardware level)
-local MC_TAP_MOD = "cmd"
+--   "alt" -> Left Option  (keycode 58, Linux Alt_L = HHKB key immediately left of Space after Alt/◇ hardware swap)
+--   "cmd" -> Left Command (keycode 55, Linux Super_L = leftmost key after Alt/◇ hardware swap)
+local MC_TAP_MOD = "alt"
 local MC_TAP_KEYCODE = (MC_TAP_MOD == "alt") and 58 or 55
 local MC_TAP_MAX_SEC = 0.35
 
