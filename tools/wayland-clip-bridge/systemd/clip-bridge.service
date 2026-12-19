@@ -5,7 +5,7 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
-Environment=DISPLAY=:0
+# 不写死 DISPLAY：沿用 GNOME 导入 systemd --user 的 DISPLAY（多 GPU/多座机器上可能是 :1），缺省时脚本回退 :0
 ExecStart=/usr/bin/python3 __SERVER_SCRIPT__ --bind 0.0.0.0 --port 24801
 Restart=always
 RestartSec=3

@@ -28,11 +28,12 @@ cd ~/projects/workstation-kit
 # 先测能否连通 Mac（能通直接用 Deskflow；内网隔离则用物理 USB 切换器）
 ping -c 5 dextermayhewdeMacBook-Pro.local
 
-# 一键初始化：安装 Deskflow + systemd 自启与看门狗 + 剪贴板桥（可加 --wifi "<5GHz-SSID>" / --with-solaar）
+# 一键初始化：自动识别 X11/Wayland；安装 Deskflow + systemd 自启与看门狗，校正修饰键为默认；仅 Wayland 装剪贴板桥
+# （--check 只检测不改动；可加 --wifi "<5GHz-SSID>" / --with-solaar / --skip-ufw）
 ./bootstrap/linux.sh
 ```
 
-> 若目标机器为 **X11 会话**（`echo $XDG_SESSION_TYPE` 输出 `x11`），Deskflow 原生剪贴板直接可用，可只运行 `./tools/kvm-deskflow-solaar/scripts/setup-linux.sh --autostart`，无需安装 `clip-bridge`。
+> 脚本按会话自动决策：**X11** 开 Deskflow 原生剪贴板、不装 `clip-bridge`；**Wayland** 关 Deskflow 剪贴板、装 `clip-bridge`（portal `InputCapture` ≥ v2 时提示可退役）。每次运行都会把 Deskflow 的 Modifier keys 校正回默认（清除旧版 `Ctrl↔Super` 互换残留，否则 Mac 上 `⌃⇧K` 豆包等快捷键会错位）。
 
 Linux 端首次需在 Deskflow 界面手动确认 1 次：
 1. 模式选 **Server**；点 **Configure** 把 `dextermayhewdeMacBook-Pro.local` 拖到本机**紧挨着的格子**（不可隔空）。
@@ -87,7 +88,7 @@ Mac 端首次需手动确认 1 次：
 | 维度 | 公司主力机（`fred`） | 家里主力机（`fredkeira-workstation`） |
 | :--- | :--- | :--- |
 | 硬件与外设 | RTX 4090、有线网（`enp5s0`）、**无蓝牙**、Logi Bolt（鼠标通道 1） | 有蓝牙（鼠标通道 3）、有线/5GHz Wi-Fi |
-| 显示会话 | **保持 Wayland**（Kernel 7.0 + NVIDIA 595 禁止 `WaylandEnable=false`，否则卡死） | 原方案为 **X11**（若为 Wayland 则同公司跑 `bootstrap/linux.sh`） |
+| 显示会话 | **保持 Wayland**（Kernel 7.0 + NVIDIA 595 禁止 `WaylandEnable=false`，否则卡死） | **X11**（同样跑 `bootstrap/linux.sh`，自动走原生剪贴板分支） |
 | 剪贴板通道 | 关闭 Deskflow Clipboard sharing → 走 `wayland-clip-bridge` | X11 下走 Deskflow 原生剪贴板（Mac 后台 `clip-bridge` 连不上公司 IP 不冲突） |
 | Deskflow 修饰键 | **保持默认（不互换）** | **必须保持默认（不互换）**，避免与 Mac 端 Hammerspoon 双重冲突 |
 | 切换时 Mac 操作 | Deskflow Client 填公司 IP（`192.168.130.88`） | Deskflow Client 切 `fredkeira-workstation.local`；快捷键无需任何改动 |

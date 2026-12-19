@@ -30,25 +30,26 @@
 - **首次授权**：需在 **系统设置 → 隐私与安全性 → 辅助功能** 中允许 **Hammerspoon**，然后点菜单栏锤子图标 **Reload Config**；同时确认 Mac Terminal 菜单「终端 → 安全键盘输入」未勾选（勾选后系统会拦截所有 eventtap）。
 - **VS Code / Cursor**：Hammerspoon 放行，由脚本写入 `keybindings.json`（按 `terminalFocus` 区分编辑器与内置终端）。改写前自动备份为 `keybindings.json.bak`（原文件中的注释会丢失）。
 
-## 1. 备选：Deskflow 互换 `Ctrl` 与 `Super`（会影响终端 Ctrl 快捷键，不推荐与第 0 节同时用）
-在 Linux 端 Deskflow → **Configure → 双击 Mac 屏幕（`dextermayhewdeMacBook-Pro.local`）→ Modifier keys** 中，单独给 Mac 屏幕互换 `Ctrl` 与 `Super`（**完全不影响 Linux 本机按键**）：
+## 1. ⛔ 已废弃：Deskflow 互换 `Ctrl` 与 `Super`（禁止使用）
+早期（2026-12-12）曾在 Linux 端 Deskflow 给 Mac 屏幕设 `modifierCtrl=super` / `modifierSuper=ctrl`。现已被第 0 节 Hammerspoon 方案取代，**两者叠加会双重映射**：
 
-| Deskflow 项 | 设为 | 对应 macOS 键 | 实际效果（HHKB 手指动作） |
-| :--- | :--- | :--- | :--- |
-| **`Ctrl`** | **`Super`** | `⌘ Command` | 按 `A` 左边的 **`Ctrl + C` / `Ctrl + V`** 直接在 Mac 全系统（含 Terminal）复制/粘贴 |
-| **`Super`** | **`Ctrl`** | `⌃ Control` | 在 Mac Terminal 里中断命令（`SIGINT`）改按空格旁的 **`Super (◇) + C`** |
-| `Shift` / `Alt` / `Meta` | 保持默认 | 原样透传 | 无需改动 |
+- HHKB `Ctrl+C` 在 Mac 上变成 `⌘C`，终端 `Ctrl+C` 中断失效；
+- HHKB `Ctrl+Shift+K` 在 Mac 上变成 `⌘⇧K`，与豆包的 `⌃⇧K` 对不上 → **豆包快捷键「突然失效」**；
+- 公司 `fred` 已改回默认，而家里 `fredkeira-workstation` 的旧配置残留 → 表现为「公司正常、回家失效」。
 
-对应 `Deskflow.conf` 配置项（`[computer_dextermayhewdeMacBook-Pro.local]` 段下）：
-```ini
-modifierCtrl=super
-modifierSuper=ctrl
+自动检测与修复（`bootstrap/linux.sh` 已内置，每次运行都会校正）：
+```bash
+./tools/kvm-deskflow-solaar/scripts/deskflow-config-guard.sh --check   # 只检查
+./tools/kvm-deskflow-solaar/scripts/deskflow-config-guard.sh           # 修复（会短暂重启 Deskflow）
 ```
 
 ## 2. 在 Mac 上使用 `Ctrl + Shift + K`（豆包输入法）
-- **若已启用上面的 `Ctrl ↔ Super` 互换**：按 HHKB 的 `Ctrl + Shift + K` 传到 Mac 会变成 **`⌘ Command + ⇧ Shift + K`**；把 Mac 端豆包输入法快捷键设为 **`⌘ + ⇧ + K`**，两边物理按键位置即完全一致。
-- **若未互换（默认配置）**：Deskflow 原样透传 `Ctrl` 和 `Shift`，把 Mac 端豆包输入法快捷键设为 **`⌃ Control + ⇧ Shift + K`** 即可。
-- 焦点在 Linux 时触发 Linux 本机映射，焦点在 Mac 时触发 Mac 豆包输入法，互不干扰。若无反应，检查 Linux 端是否有系统级全局 X11 热键抢占了 `Ctrl + Shift + K`。
+- Linux 端 Deskflow 修饰键保持默认 → Deskflow 原样透传 `Ctrl` 与 `Shift`；Hammerspoon 只改写 `Ctrl+C/V/X`，**不碰 `K`**。
+- 因此 Mac 端豆包输入法快捷键必须设为 **`⌃ Control + ⇧ Shift + K`**（若早年按旧笔记设成了 `⌘⇧K`，请改回）。
+- 失效时按顺序排查：
+  1. Linux：`deskflow-config-guard.sh --check` 无修饰键告警；
+  2. Mac Hammerspoon Console 运行 `_G.wkProbe(15)` 后按 `Ctrl+Shift+K`，应看到 `type=10 code=40 flags={ ctrl = true, shift = true }`；若出现 `cmd = true` 即 Deskflow 互换残留；若完全无输出，看 `_G.wkCheck()` 的 `secureInputEnabled`；
+  3. 豆包设置中的快捷键是否为 `⌃⇧K`、豆包是否为当前输入法且在运行。
 
 ## 3. 跨屏指针速度手感（不动鼠标 DPI）
 - 在 Deskflow Server 设置中开启 **`Use relative mouse moves`**（`relativeMouseMoves=true`）。
@@ -56,4 +57,4 @@ modifierSuper=ctrl
 
 ## 4. TLS 与剪贴板统一策略
 - 家里和公司**统一开启 TLS 加密**（现代 CPU 开销 `< 0.05ms`，可防公司局域网按键与剪贴板明文泄露）。
-- 剪贴板共享默认开启（`enableClipboard=true`，默认单次上限 `3MB`，传更大截图可在 Server 设置里调高）。
+- 剪贴板：**X11** 开启 Deskflow 剪贴板（`enableClipboard=true`，默认单次上限 `3MB`）；**Wayland** 关闭并交给 `wayland-clip-bridge`。`bootstrap/linux.sh` 按会话自动设置。

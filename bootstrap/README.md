@@ -7,22 +7,29 @@
 ## 1. Ubuntu 工作站（主力机）
 
 ```bash
-# 完整初始化（推荐，适用于 Ubuntu 24.04 GNOME Wayland）：
+# 完整初始化（Ubuntu 24.04，自动识别 X11 / Wayland，可重复执行）：
 #   - 安装 Deskflow（Flatpak）并托管为 systemd --user（含崩溃自启与看门狗）
-#   - 安装 wayland-clip-bridge（Xwayland GTK3 双向剪贴板桥，systemd --user 自启）
-#   - 关闭 Deskflow 自带剪贴板（防旧缓存覆盖）
+#   - 校正 Deskflow 配置：Modifier keys 全部恢复默认（清除旧版 Ctrl↔Super 互换残留）
+#   - X11：开启 Deskflow 原生剪贴板，不装 clip-bridge（已装则停用）
+#   - Wayland：关闭 Deskflow 剪贴板，安装 wayland-clip-bridge；portal InputCapture ≥ v2 时提示可退役
 ./bootstrap/linux.sh
 
-# 可选参数（透传给 setup-linux.sh）：
-./bootstrap/linux.sh --wifi "<5GHz-WiFi名称>" --with-solaar
+./bootstrap/linux.sh --check                  # 只检测环境与配置，不改动
+./bootstrap/linux.sh --session wayland        # 手动指定会话（ssh 远程运行检测不到时）
+./bootstrap/linux.sh --no-clip-bridge         # Wayland 下不装桥（InputCapture ≥ v2 验证后）
+./bootstrap/linux.sh --wifi "<5GHz-WiFi名称>" --with-solaar --skip-ufw   # 透传给 setup-linux.sh
 ```
 
-> 若机器使用 **X11 会话**（`echo $XDG_SESSION_TYPE` 为 `x11`），Deskflow 原生剪贴板直接可用，只需单独运行 `./tools/kvm-deskflow-solaar/scripts/setup-linux.sh --autostart`，无需安装 `wayland-clip-bridge`。
+| 会话 | Deskflow 剪贴板 | clip-bridge | 典型主机 |
+| :--- | :--- | :--- | :--- |
+| `x11` | 开（`enableClipboard=true`） | 不装 / 停用 | 家里 `fredkeira-workstation` |
+| `wayland` + InputCapture v1 | 关 | 安装 | 公司 `fred`（GNOME 46） |
+| `wayland` + InputCapture ≥ v2 | 验证后可开 | `--no-clip-bridge` 退役 | 未来 GNOME 升级后 |
 
 脚本跑完后在 Deskflow 界面手动确认 1 次：
 1. 选 **Server**；Configure 中把 Mac 放到本机**紧挨着的格子**。
 2. Mac 屏幕的 **Modifier keys 保持默认**（不要互换 `Ctrl ↔ Super`，由 Mac 端 Hammerspoon 统一处理）。
-3. 勾选 **Use relative mouse moves**，保持 **TLS** 开启；Wayland 下取消勾选 **Clipboard sharing** → 点 **Start**。
+3. 勾选 **Use relative mouse moves**，保持 **TLS** 开启；**Clipboard sharing** 由脚本按会话设置（X11 勾选 / Wayland 取消）→ 点 **Start**。
 
 ---
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Linux 端（Ubuntu 24.04 X11）快速复刻脚本：
+# Linux 端（Ubuntu 24.04 X11 / Wayland 通用）Deskflow 安装脚本（推荐经 bootstrap/linux.sh 调用，会自动区分会话）：
 # - 安装 Deskflow（Flatpak）
 # - 可选：放行 UFW 24800/tcp
 # - 可选：为指定 Wi-Fi 关闭省电休眠
@@ -68,7 +68,7 @@ flatpak install -y --noninteractive flathub org.deskflow.deskflow
 if [[ "$SKIP_UFW" -eq 0 ]] && command -v ufw >/dev/null 2>&1; then
   echo "==> 2. 检查 UFW 防火墙并放行 24800/tcp"
   if grep -q '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null; then
-    sudo ufw allow 24800/tcp
+    sudo ufw allow 24800/tcp || echo "    ⚠️ 放行失败（需 sudo 密码）；若 Mac 已能连上 24800 可忽略，否则手动执行: sudo ufw allow 24800/tcp"
   else
     echo "    UFW 未启用，跳过。"
   fi

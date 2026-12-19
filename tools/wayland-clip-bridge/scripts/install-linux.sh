@@ -15,6 +15,12 @@ TOKEN_FILE="$CONF_DIR/token"
 SYSTEMD_DIR="$HOME/.config/systemd/user"
 SERVICE_DST="$SYSTEMD_DIR/clip-bridge.service"
 
+if [[ "${XDG_SESSION_TYPE:-}" == "x11" && "${1:-}" != "--force" ]]; then
+  echo "当前是 X11 会话：Deskflow 原生剪贴板可用，无需 clip-bridge（装了还会关掉 Deskflow 剪贴板）。" >&2
+  echo "确需安装请加 --force；一般请改用 ./bootstrap/linux.sh（自动按会话决策）。" >&2
+  exit 1
+fi
+
 echo "==> 1. 清理旧版 GNOME 扩展（新方案走 Xwayland，不再需要扩展）"
 OLD_EXT="$HOME/.local/share/gnome-shell/extensions/clip-bridge@workstation-kit"
 if [[ -d "$OLD_EXT" ]]; then
