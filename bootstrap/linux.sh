@@ -111,6 +111,9 @@ if [[ "$CLIP_BRIDGE" == yes ]]; then
 fi
 "$KVM/deskflow-config-guard.sh" --clipboard "$CLIPBOARD" --check || true
 
+echo "==> 统一入口 wk（之后只需记住 wk / wk doctor）"
+"$ROOT/bin/wk" install || true
+
 cat <<EOF
 
 只需手动一次（Deskflow 界面，若尚未配置）：

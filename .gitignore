@@ -11,6 +11,13 @@
 TrustedServers.txt
 TrustedClients.txt
 
+# agy-mode：Key / 本地 config / 状态只应在 ~/.config/agy-mode，以下为误放进仓库时的兜底
+*api_key*
+*api-key*
+tools/agy-mode/config
+tools/agy-mode/state.json
+tools/agy-mode/backups/
+
 # 系统与运行产物
 .DS_Store
 *.log

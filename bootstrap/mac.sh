@@ -29,6 +29,9 @@ echo "==> 2. Linux 风格复制粘贴快捷键"
 echo "==> 3. 剪贴板桥客户端（LaunchAgent）"
 "$ROOT/tools/wayland-clip-bridge/scripts/install-mac.sh"
 
+echo "==> 4. 统一入口 wk（之后只需记住 wk / wk doctor）"
+"$ROOT/bin/wk" install || true
+
 cat <<'EOF'
 
 首次需手动一次：

@@ -1,0 +1,219 @@
+#!/usr/bin/env bash
+# wk — Workstation Kit 统一入口（只需记住这一个命令）
+#
+#   wk                 打开菜单：按「我想做什么」列出本机可用的操作，输入编号或关键词
+#   wk <关键词>        直接搜索并执行，如：wk 剪贴板 / wk api / wk 快捷键
+#   wk doctor          一键体检：运行所有工具的只读检查，给出 ✅/❌ 和修复入口
+#   wk list            列出全部操作（含 id，供脚本/Agent 使用）
+#   wk run <id> [参数] 按 id 精确执行，如：wk run agy.api --force
+#   wk new <工具名>    生成新工具骨架（自动出现在菜单里）
+#   wk install         把 wk 链接到 ~/.local/bin，之后任何目录都能直接敲 wk
+#
+# 工具通过 tools/<工具>/wk.actions 自注册（格式见 tools/_template/wk.actions），wk 本身不需要改。
+# 兼容 macOS 自带 bash 3.2。
+set -uo pipefail
+
+SELF=$0
+while [ -L "$SELF" ]; do
+  link=$(readlink "$SELF"); case "$link" in /*) SELF=$link ;; *) SELF=$(dirname "$SELF")/$link ;; esac
+done
+KIT=$(cd "$(dirname "$SELF")/.." && pwd -P)
+
+if [ -t 1 ]; then B=$'\033[1m'; D=$'\033[2m'; R=$'\033[31m'; G=$'\033[32m'; Y=$'\033[33m'; C=$'\033[36m'; N=$'\033[0m'
+else B=; D=; R=; G=; Y=; C=; N=; fi
+
+case "$(uname -s)" in Darwin) OS=mac ;; Linux) OS=linux ;; *) OS=other ;; esac
+SESSION="${XDG_SESSION_TYPE:-}"
+HOST=$(hostname -s 2>/dev/null || hostname)
+
+trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; s="${s%"${s##*[![:space:]]}"}"; printf '%s' "$s"; }
+
+# ---------- 读取所有 wk.actions ----------
+IDS=(); OSS=(); KINDS=(); GROUPS_=(); TITLES=(); CMDS=(); DIRS=()
+load() {
+  local f dir group line id os kind title cmd
+  for f in "$KIT"/bootstrap/wk.actions "$KIT"/tools/*/wk.actions; do
+    [ -f "$f" ] || continue
+    dir=$(dirname "$f"); group=""
+    case "$dir" in */_template) continue ;; esac
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        "@group "*) group=$(trim "${line#@group }"); continue ;;
+        ""|\#*) continue ;;
+      esac
+      IFS='|' read -r id os kind title cmd <<EOF
+$line
+EOF
+      id=$(trim "$id"); os=$(trim "$os"); kind=$(trim "$kind"); title=$(trim "$title"); cmd=$(trim "$cmd")
+      [ -n "$id" ] && [ -n "$cmd" ] || continue
+      IDS+=("$id"); OSS+=("$os"); KINDS+=("$kind"); TITLES+=("$title"); CMDS+=("$cmd"); DIRS+=("$dir")
+      GROUPS_+=("${group:-$(basename "$dir")}")
+    done <"$f"
+  done
+}
+
+os_ok() {  # $1 = any | linux | mac | linux-wayland | linux-x11
+  case "$1" in
+    any|"") return 0 ;;
+    linux-wayland) [ "$OS" = linux ] && [ "$SESSION" = wayland ] ;;
+    linux-x11)     [ "$OS" = linux ] && [ "$SESSION" = x11 ] ;;
+    *) [ "$1" = "$OS" ] ;;
+  esac
+}
+
+kind_tag() {
+  case "$1" in
+    check)  printf '%s' "${G}[查看]${N}" ;;
+    setup)  printf '%s' "${C}[安装]${N}" ;;
+    danger) printf '%s' "${R}[谨慎]${N}" ;;
+    *)      printf '%s' "${Y}[操作]${N}" ;;
+  esac
+}
+
+idx_of() { local i; for i in "${!IDS[@]}"; do [ "${IDS[$i]}" = "$1" ] && { echo "$i"; return 0; }; done; return 1; }
+
+# 关键词匹配（空格分隔，全部命中才算），匹配 id / 分组 / 标题
+matches() {
+  local i="$1"; shift
+  local hay w
+  hay=$(printf '%s %s %s' "${IDS[$i]}" "${GROUPS_[$i]}" "${TITLES[$i]}" | tr '[:upper:]' '[:lower:]')
+  for w in "$@"; do
+    w=$(printf '%s' "$w" | tr '[:upper:]' '[:lower:]')
+    case "$hay" in *"$w"*) ;; *) return 1 ;; esac
+  done
+  return 0
+}
+
+run_idx() {
+  local i="$1"; shift
+  local kind="${KINDS[$i]}" ans
+  if [ "$kind" = danger ]; then
+    printf '%s\n' "${R}${B}⚠ 谨慎操作：${TITLES[$i]}${N}"
+    printf '%s' "输入 yes 继续: "; read -r ans
+    [ "$ans" = yes ] || { echo "已取消"; return 1; }
+  fi
+  printf '%s\n' "${D}▶ [${IDS[$i]}] cd ${DIRS[$i]#"$KIT"/} && ${CMDS[$i]} $*${N}"
+  ( cd "${DIRS[$i]}" && WK_KIT="$KIT" bash -c "${CMDS[$i]} \"\$@\"" wk "$@" )
+}
+
+visible() {  # 输出当前系统可见的下标，可带关键词过滤
+  local i
+  for i in "${!IDS[@]}"; do
+    os_ok "${OSS[$i]}" || continue
+    [ $# -eq 0 ] || matches "$i" "$@" || continue
+    echo "$i"
+  done
+}
+
+print_menu() {  # 参数：下标列表
+  local n=0 i last=""
+  for i in "$@"; do
+    n=$((n+1))
+    if [ "${GROUPS_[$i]}" != "$last" ]; then last="${GROUPS_[$i]}"; printf '\n  %s\n' "${B}${last}${N}"; fi
+    printf '   %s%3d)%s %s %s\n' "$C" "$n" "$N" "$(kind_tag "${KINDS[$i]}")" "${TITLES[$i]}"
+  done
+}
+
+header() {
+  printf '%s\n' "${B}Workstation Kit${N}  ${D}${HOST} · ${OS}${SESSION:+/$SESSION} · $KIT${N}"
+}
+
+# ---------- 子命令 ----------
+cmd_list() {
+  local i
+  for i in $(visible "$@"); do printf '%-26s %-14s %-7s %s\n' "${IDS[$i]}" "${OSS[$i]}" "${KINDS[$i]}" "${TITLES[$i]}"; done
+}
+
+cmd_doctor() {
+  local i out rc ok=0 bad=0
+  header; printf '%s\n\n' "${B}一键体检${N}（只运行只读的 [查看] 项）"
+  for i in $(visible); do
+    [ "${KINDS[$i]}" = check ] || continue
+    out=$( cd "${DIRS[$i]}" && WK_KIT="$KIT" bash -c "${CMDS[$i]}" 2>&1 ); rc=$?
+    if [ $rc -eq 0 ]; then ok=$((ok+1)); printf ' %s %s\n' "${G}✅${N}" "${TITLES[$i]}"
+    else bad=$((bad+1)); printf ' %s %s  %s\n' "${R}❌${N}" "${TITLES[$i]}" "${D}(wk run ${IDS[$i]} 查看详情)${N}"
+      printf '%s\n' "$out" | tail -n 3 | sed "s/^/      ${D}/;s/\$/${N}/"
+    fi
+  done
+  printf '\n通过 %s 项，异常 %s 项。%s\n' "$ok" "$bad" "$([ $bad -gt 0 ] && echo '对异常项可运行 wk 后搜索对应关键词修复。')"
+  [ $bad -eq 0 ]
+}
+
+pick_and_run() {  # 参数：候选下标
+  local list=("$@") choice i
+  if [ ${#list[@]} -eq 1 ]; then
+    i=${list[0]}; printf '%s' "执行「${TITLES[$i]}」？[Y/n] "; read -r choice
+    case "$choice" in n|N) return 0 ;; esac
+    run_idx "$i"; return
+  fi
+  print_menu "${list[@]}"
+  printf '\n%s' "输入编号执行，或输入关键词继续筛选（回车返回）: "; read -r choice
+  [ -n "$choice" ] || return 0
+  case "$choice" in
+    *[!0-9]*) # shellcheck disable=SC2046,SC2086
+              set -- $(for i in "${list[@]}"; do matches "$i" $choice && echo "$i"; done)
+              [ $# -gt 0 ] || { echo "没有匹配「$choice」的操作"; return 0; }
+              pick_and_run "$@" ;;
+    *) [ "$choice" -ge 1 ] && [ "$choice" -le ${#list[@]} ] || { echo "编号超出范围"; return 0; }
+       run_idx "${list[$((choice-1))]}" ;;
+  esac
+}
+
+cmd_menu() {
+  local choice all
+  while :; do
+    clear 2>/dev/null || true
+    header
+    printf '  %s\n' "${D}d) 一键体检    /关键词) 搜索    q) 退出${N}"
+    # shellcheck disable=SC2207
+    all=($(visible))
+    print_menu "${all[@]}"
+    printf '\n%s' "我想…（编号 / 关键词 / d / q）: "; read -r choice || exit 0
+    case "$choice" in
+      q|Q|"") exit 0 ;;
+      d|D) cmd_doctor ;;
+      *[!0-9]*) # shellcheck disable=SC2046,SC2086
+                set -- $(visible ${choice#/})
+                if [ $# -eq 0 ]; then echo "没有匹配「$choice」的操作"; else pick_and_run "$@"; fi ;;
+      *) if [ "$choice" -ge 1 ] && [ "$choice" -le ${#all[@]} ]; then run_idx "${all[$((choice-1))]}"; else echo "编号超出范围"; fi ;;
+    esac
+    printf '\n%s' "${D}回车返回菜单…${N}"; read -r _ || exit 0
+  done
+}
+
+cmd_new() {
+  local name="${1:-}" dst
+  [ -n "$name" ] || { echo "用法: wk new <工具名>（小写+连字符，如 vpn-switch）"; return 2; }
+  case "$name" in *[!a-z0-9-]*) echo "工具名只能用小写字母、数字、连字符"; return 2 ;; esac
+  dst="$KIT/tools/$name"
+  [ -e "$dst" ] && { echo "已存在: $dst"; return 1; }
+  cp -R "$KIT/tools/_template" "$dst"
+  for f in "$dst/wk.actions" "$dst/README.md" "$dst/scripts/example.sh"; do
+    sed "s/__TOOL__/$name/g" "$f" >"$f.tmp" && mv "$f.tmp" "$f"
+  done
+  chmod +x "$dst/scripts/"*.sh
+  echo "已创建 tools/$name/：编辑 wk.actions 登记操作，脚本放 scripts/。现在 'wk $name' 就能看到它。"
+}
+
+cmd_install() {
+  local bin="$HOME/.local/bin"
+  mkdir -p "$bin" && ln -sfn "$KIT/bin/wk" "$bin/wk" || { echo "${R}安装失败：无法写入 $bin/wk${N}"; return 1; }
+  echo "linked: $bin/wk -> $KIT/bin/wk"
+  case ":$PATH:" in *":$bin:"*) echo "现在任何目录直接敲 wk 即可" ;; *) echo "WARN: $bin 不在 PATH，加入后重开终端" ;; esac
+}
+
+load
+cmd="${1:-}"
+case "$cmd" in
+  "")            cmd_menu ;;
+  doctor|体检)   cmd_doctor ;;
+  list|ls)       shift; cmd_list "$@" ;;
+  run)           shift; i=$(idx_of "${1:-}") || { echo "未知 id: ${1:-}（wk list 查看）"; exit 2; }; shift; run_idx "$i" "$@" ;;
+  new)           shift; cmd_new "$@" ;;
+  install)       cmd_install ;;
+  -h|--help|help) sed -n '2,12p' "$SELF" | sed 's/^# \{0,1\}//' ;;
+  *)             # shellcheck disable=SC2207
+                 hits=($(visible "$@"))
+                 if [ ${#hits[@]} -eq 0 ]; then echo "没有匹配「$*」的操作。运行 wk 查看全部。"; exit 1; fi
+                 pick_and_run "${hits[@]}" ;;
+esac

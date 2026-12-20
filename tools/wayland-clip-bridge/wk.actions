@@ -1,0 +1,10 @@
+# 格式见 tools/_template/wk.actions
+@group 剪贴板桥 clip-bridge
+clip.health        | linux-wayland | check  | 剪贴板桥服务健康（127.0.0.1:24801）       | curl -fsS -m 2 http://127.0.0.1:24801/health
+clip.restart       | linux-wayland | action | 复制粘贴不同步：重启剪贴板桥              | systemctl --user restart clip-bridge && sleep 1 && curl -fsS -m 2 http://127.0.0.1:24801/health
+clip.logs          | linux-wayland | action | 查看剪贴板桥日志                          | journalctl --user -u clip-bridge -n 50 --no-pager
+clip.install-linux | linux-wayland | setup  | 安装剪贴板桥（Linux 服务端）              | scripts/install-linux.sh
+clip.mac-status    | mac           | check  | Mac 剪贴板桥客户端在运行                  | launchctl print "gui/$(id -u)/com.workstationkit.clip-bridge" | grep -q "state = running"
+clip.mac-logs      | mac           | action | 复制粘贴不同步：查看 Mac 剪贴板桥日志     | tail -n 30 ~/Library/Logs/clip-bridge-mac.log
+clip.install-mac   | mac           | setup  | 安装/重装 Mac 剪贴板桥客户端              | scripts/install-mac.sh
+clip.uninstall-mac | mac           | danger | 卸载 Mac 剪贴板桥客户端                   | scripts/install-mac.sh --uninstall

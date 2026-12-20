@@ -1,0 +1,10 @@
+# wk 操作登记表（被 bin/wk 自动读取）。格式：
+#   id | 系统 | 类型 | 标题（写成「场景：做什么」，便于搜索） | 命令（在本目录下执行）
+# 系统：any | linux | mac | linux-wayland | linux-x11
+# 类型：check（只读，会进 wk doctor，退出码 0=正常）| action | setup（安装/初始化）| danger（需输入 yes 确认）
+@group 新机初始化 / Kit 本身
+kit.linux        | linux | setup  | 新 Linux 机一键初始化（自动识别 X11/Wayland，可重复执行） | ./linux.sh
+kit.linux-check  | linux | action | Linux 整体配置检测（只读，不改动）                         | ./linux.sh --check
+kit.mac          | mac   | setup  | 新 Mac 一键初始化（Deskflow + 快捷键 + 剪贴板桥）           | ./mac.sh
+kit.update       | any   | action | 更新 Workstation Kit（git pull）                           | git -C "$WK_KIT" pull --ff-only
+kit.install-wk   | any   | setup  | 让任何目录都能直接敲 wk                                    | "$WK_KIT/bin/wk" install

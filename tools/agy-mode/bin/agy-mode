@@ -1,0 +1,364 @@
+#!/usr/bin/env bash
+# agy-mode — 在 Antigravity CLI 的「订阅额度」与「自带 Gemini API Key（BYOK，路线 B）」之间切换。
+#
+#   agy-mode status              当前模式 / Key 是否就绪 / settings 路径
+#   agy-mode api  [--force|--no-restart]   修改：settings.json 写入 modelProvider=gemini（先备份）
+#   agy-mode sub  [--force|--no-restart]   切回：恢复切换前的原值，回到订阅
+#   agy-mode set-key [--verify]  替换/写入 API Key（隐藏输入或从 stdin 读），只存本机钥匙串
+#   agy-mode forget-key          从本机删除 Key
+#   agy-mode check               快速只读检查（不联网，供 wk doctor）
+#   agy-mode doctor              自检（含一次真实的 Key 连通性测试，不打印 Key）
+#   agy-mode restore             用最近一次备份覆盖 settings.json（兜底回滚）
+#   agy-mode usage [...]         透传 `agy usage`（查看订阅额度）
+#   agy-mode exec -- [agy args]  启动 agy：api 模式下仅给这个进程注入 GEMINI_API_KEY
+#
+# 设计约束：仓库里只有脚本和模板；Key / 本地 config / 状态 / 备份全部在 ~/.config/agy-mode。
+# 兼容 macOS 自带 bash 3.2（不用关联数组、mapfile、${x,,}）。
+set -euo pipefail
+
+CONF_DIR="${AGY_MODE_HOME:-$HOME/.config/agy-mode}"
+CONF_FILE="$CONF_DIR/config"
+STATE_FILE="$CONF_DIR/state.json"
+BACKUP_DIR="$CONF_DIR/backups"
+
+# ---- 默认值（被本地 config 覆盖）----
+AGY_SETTINGS="$HOME/.gemini/antigravity-cli/settings.json"
+AGY_BIN=""
+API_SETTINGS_JSON='{"modelProvider":"gemini"}'
+API_DEFAULT_ARGS=""
+GOOGLE_GEMINI_BASE_URL=""
+KEY_BACKEND=auto
+KEY_FILE="$CONF_DIR/gemini_api_key"
+KEY_SERVICE="agy-mode"
+KEY_ACCOUNT="gemini"
+SERVER_RESTART=wait
+GCP_PROJECT_ID=""
+BILLING_URL="https://aistudio.google.com/usage"
+# shellcheck disable=SC1090
+[ -f "$CONF_FILE" ] && . "$CONF_FILE"
+
+say() { printf '[agy-mode] %s\n' "$*" >&2; }
+die() { say "ERROR: $*"; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || die "缺少依赖: $1"; }
+
+# ---------- Key 后端（只在本机）----------
+backend() {
+  case "$KEY_BACKEND" in
+    auto)
+      if [ "$(uname -s)" = Darwin ] && command -v security >/dev/null 2>&1; then echo keychain
+      elif command -v secret-tool >/dev/null 2>&1 && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then echo secret-tool
+      else echo file; fi ;;
+    keychain|secret-tool|file) echo "$KEY_BACKEND" ;;
+    *) die "未知 KEY_BACKEND=$KEY_BACKEND" ;;
+  esac
+}
+
+guard_key_file() {  # Key 文件绝不能落在任何 git 工作区里（防误提交）
+  local d
+  d=$(dirname "$KEY_FILE")
+  while [ ! -d "$d" ] && [ "$d" != / ]; do d=$(dirname "$d"); done
+  if command -v git >/dev/null 2>&1 && git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    die "KEY_FILE 位于 git 工作区内（$KEY_FILE），拒绝；请放到 ~/.config/agy-mode 下"
+  fi
+}
+
+key_get() {
+  case "$(backend)" in
+    keychain)    security find-generic-password -s "$KEY_SERVICE" -a "$KEY_ACCOUNT" -w 2>/dev/null ;;
+    secret-tool) secret-tool lookup service "$KEY_SERVICE" account "$KEY_ACCOUNT" 2>/dev/null ;;
+    file)        guard_key_file; [ -r "$KEY_FILE" ] && tr -d '\r\n' <"$KEY_FILE" ;;
+  esac
+}
+
+key_put() {
+  local k="$1"
+  case "$(backend)" in
+    keychain)    security add-generic-password -U -s "$KEY_SERVICE" -a "$KEY_ACCOUNT" -l "agy-mode Gemini API key" -w "$k" ;;
+    secret-tool) printf '%s' "$k" | secret-tool store --label="agy-mode Gemini API key" service "$KEY_SERVICE" account "$KEY_ACCOUNT" ;;
+    file)
+      guard_key_file
+      ( umask 077; mkdir -p "$(dirname "$KEY_FILE")"
+        printf '%s\n' "$k" >"$KEY_FILE.tmp" && mv -f "$KEY_FILE.tmp" "$KEY_FILE" )
+      chmod 600 "$KEY_FILE" ;;
+  esac
+}
+
+key_del() {
+  case "$(backend)" in
+    keychain)    security delete-generic-password -s "$KEY_SERVICE" -a "$KEY_ACCOUNT" >/dev/null 2>&1 || true ;;
+    secret-tool) secret-tool clear service "$KEY_SERVICE" account "$KEY_ACCOUNT" 2>/dev/null || true ;;
+    file)        guard_key_file; rm -f "$KEY_FILE" ;;
+  esac
+}
+
+key_require() {
+  local k
+  k=$(key_get || true)
+  [ -n "$k" ] || return 1
+  printf '%s' "$k"
+}
+
+mask() { local k="$1"; [ ${#k} -gt 10 ] && printf '%s…%s' "${k:0:4}" "${k: -4}" || printf '***'; }
+
+key_test() {
+  local k="$1" base code
+  need curl
+  base="${GOOGLE_GEMINI_BASE_URL:-https://generativelanguage.googleapis.com}"
+  # Key 经 stdin 交给 curl（-K -），不出现在进程参数里
+  code=$(printf 'header = "x-goog-api-key: %s"\n' "$k" |
+    curl -sS -m 15 -o /dev/null -w '%{http_code}' -K - "${base%/}/v1beta/models?pageSize=1" 2>/dev/null || true)
+  case "$code" in
+    200) say "Key 连通性: OK (HTTP 200)"; return 0 ;;
+    400|401|403) say "Key 连通性: 被拒 (HTTP $code) — Key 无效/被限制/项目未开 Gemini API"; return 1 ;;
+    429) say "Key 连通性: 限流 (HTTP 429) — Key 有效但已达速率/额度上限"; return 1 ;;
+    *)   say "Key 连通性: 无法判断 (HTTP ${code:-无响应}) — 检查网络/代理"; return 1 ;;
+  esac
+}
+
+# ---------- settings.json 读写（python3，原子替换）----------
+py_settings() {  # $1 = apply | revert | mode
+  need python3
+  python3 - "$1" "$AGY_SETTINGS" "$STATE_FILE" "$API_SETTINGS_JSON" <<'PY'
+import json, os, sys, tempfile
+op, sp, stp, patch = sys.argv[1], sys.argv[2], sys.argv[3], json.loads(sys.argv[4])
+
+def load(p, what):
+    try:
+        with open(p) as f:
+            t = f.read().strip()
+    except FileNotFoundError:
+        return {}
+    try:
+        o = json.loads(t) if t else {}
+    except ValueError as e:
+        sys.exit("%s 不是合法 JSON（%s），未做任何修改" % (what, e))
+    if not isinstance(o, dict):
+        sys.exit("%s 顶层不是对象，未做任何修改" % what)
+    return o
+
+def dump(p, o, default_mode):
+    d = os.path.dirname(p) or "."
+    os.makedirs(d, exist_ok=True)
+    mode = (os.stat(p).st_mode & 0o777) if os.path.exists(p) else default_mode
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".agy-mode.")
+    with os.fdopen(fd, "w") as f:
+        json.dump(o, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.chmod(tmp, mode)
+    os.replace(tmp, p)
+
+s = load(sp, "settings.json")
+is_api = all(k in s and s[k] == v for k, v in patch.items())
+
+if op == "mode":
+    print("api" if is_api else "sub")
+    sys.exit(0)
+
+st = load(stp, "state.json")
+if op == "apply":
+    if not is_api:  # 只在真正从 sub 切过来时记录原值，重复执行 api 不覆盖
+        st["saved"] = {k: {"present": k in s, "value": s.get(k)} for k in patch}
+    s.update(patch)
+    st["mode"] = "api"
+elif op == "revert":
+    saved = st.get("saved", {})
+    for k, v in patch.items():
+        orig = saved.get(k)
+        if orig and orig.get("present") and orig.get("value") != v:
+            s[k] = orig["value"]
+        else:
+            s.pop(k, None)  # 原来没有，或原值本身就是 api 值 → 删掉，保证回到订阅
+    st["mode"] = "sub"
+    st.pop("saved", None)
+dump(sp, s, 0o644)
+dump(stp, st, 0o600)
+PY
+}
+
+current_mode() { py_settings mode || die "无法读取 $AGY_SETTINGS，未做任何修改"; }
+
+backup_settings() {
+  [ -f "$AGY_SETTINGS" ] || return 0
+  ( umask 077; mkdir -p "$BACKUP_DIR" )
+  local dst
+  dst="$BACKUP_DIR/settings.$(date +%Y%m%d-%H%M%S).$$.json"
+  cp -p "$AGY_SETTINGS" "$dst"
+  # 只保留最近 20 份
+  ls -1t "$BACKUP_DIR"/settings.*.json 2>/dev/null | tail -n +21 | while IFS= read -r f; do rm -f "$f"; done
+  say "已备份 settings.json → $dst"
+}
+
+# ---------- agy 调用 ----------
+resolve_agy() {
+  local b="${AGY_BIN:-}"
+  [ -n "$b" ] || b=$(command -v agy 2>/dev/null || true)
+  [ -n "$b" ] && [ -x "$b" ] || die "找不到 agy 可执行文件；在 $CONF_FILE 里设置 AGY_BIN"
+  printf '%s' "$b"
+}
+
+# 在子进程里按当前模式准备环境并运行 agy（不 exec）
+agy_run() {
+  local bin k
+  bin=$(resolve_agy)
+  if [ "$(current_mode)" = api ]; then
+    k=$(key_require) || die "settings 处于 api 模式，但本机取不到 Key：先 'agy-mode set-key'，或 'agy-mode sub' 切回订阅"
+    ( export GEMINI_API_KEY="$k"
+      [ -n "$GOOGLE_GEMINI_BASE_URL" ] && export GOOGLE_GEMINI_BASE_URL
+      exec "$bin" ${1+"$@"} )
+  else
+    ( unset GEMINI_API_KEY; exec "$bin" ${1+"$@"} )
+  fi
+}
+
+server_cycle() {
+  local how="$1" flag
+  case "$how" in
+    skip)  say "已跳过 server 重启：已打开的 agy 会话仍是旧模式，需退出后重开"; return 0 ;;
+    force) flag=--force ;;
+    *)     flag=--wait ;;
+  esac
+  say "重启共享 server（$flag）使新模式生效；--wait 会等进行中的对话结束…"
+  agy_run server restart "$flag" || say "WARN: server 未在运行或重启失败；下次启动 agy 时会以新模式拉起"
+}
+
+parse_restart() {  # 输出 server 处理方式
+  local how="$SERVER_RESTART" a
+  for a in "$@"; do
+    case "$a" in
+      --force) how=force ;;
+      --no-restart) how=skip ;;
+      --wait) how=wait ;;
+      *) die "未知参数: $a" ;;
+    esac
+  done
+  printf '%s' "$how"
+}
+
+# ---------- 子命令 ----------
+cmd_api() {
+  local how k mode
+  mode=$(current_mode) || exit 1
+  how=$(parse_restart "$@")
+  k=$(key_require) || die "本机没有 Key，拒绝切换（失败即停在订阅）。先运行: agy-mode set-key --verify"
+  if [ "$mode" = api ]; then say "已经是 api 模式"; else
+    backup_settings
+    py_settings apply
+    say "settings.json 已切到 API 模式（$(printf '%s' "$API_SETTINGS_JSON")），Key=$(mask "$k") via $(backend)"
+  fi
+  server_cycle "$how"
+  say "之后用 'agy' 启动即按 API Key 计费${GCP_PROJECT_ID:+（项目 $GCP_PROJECT_ID）}；用量看 $BILLING_URL"
+  say "注意：BYOK 只提供 Gemini 系列模型；建议执行类任务用 Hydrogen、规划用 Neon"
+}
+
+cmd_sub() {
+  local how mode
+  mode=$(current_mode) || exit 1
+  how=$(parse_restart "$@")
+  if [ "$mode" = sub ]; then say "已经是订阅模式"; else
+    backup_settings
+    py_settings revert
+    say "settings.json 已恢复为订阅模式（切换前的原值已还原）"
+  fi
+  server_cycle "$how"
+}
+
+cmd_set_key() {
+  local k="" verify=0 a
+  for a in "$@"; do case "$a" in --verify) verify=1 ;; *) die "未知参数: $a" ;; esac; done
+  if [ -t 0 ]; then
+    printf '粘贴 Gemini API Key（输入不回显）: ' >&2
+    IFS= read -rs k || true; printf '\n' >&2
+  else
+    IFS= read -r k || true
+  fi
+  k=$(printf '%s' "$k" | tr -d '[:space:]')
+  [ -n "$k" ] || die "Key 为空"
+  case "$k" in AIza*) ;; *) say "WARN: Key 不是 AIza 开头，确认它来自 AI Studio（Get API key）" ;; esac
+  key_put "$k"
+  say "Key $(mask "$k") 已保存到本机后端: $(backend)（仓库内无副本）"
+  [ "$verify" = 1 ] && key_test "$k"
+  return 0
+}
+
+cmd_forget_key() { key_del; say "已从 $(backend) 删除 Key"; [ "$(current_mode)" = api ] && say "WARN: 仍处于 api 模式，agy 将无法启动；运行 agy-mode sub"; return 0; }
+
+cmd_status() {
+  local mode k
+  mode=$(current_mode)
+  k=$(key_require || true)
+  printf 'mode      : %s\n' "$mode"
+  printf 'settings  : %s\n' "$AGY_SETTINGS"
+  printf 'key       : %s (backend=%s)\n' "$([ -n "$k" ] && mask "$k" || echo '未设置')" "$(backend)"
+  printf 'project   : %s\n' "${GCP_PROJECT_ID:-（未填写）}"
+  printf 'base url  : %s\n' "${GOOGLE_GEMINI_BASE_URL:-官方默认}"
+  printf 'config    : %s%s\n' "$CONF_FILE" "$([ -f "$CONF_FILE" ] || echo '（不存在，使用内置默认值；先跑 install.sh）')"
+}
+
+cmd_doctor() {
+  local rc=0 k bin
+  need python3
+  cmd_status
+  if bin=$(resolve_agy); then
+    say "agy: $bin"
+    if (unset GEMINI_API_KEY; "$bin" login --status >/dev/null 2>&1); then say "订阅登录: 仍有效（切回 sub 无需重新登录）"
+    else say "订阅登录: 未登录或无法检测（sub 模式需 'agy login'）"; fi
+  else rc=1; fi
+  if k=$(key_require); then key_test "$k" || rc=1; else say "Key: 未设置"; [ "$(current_mode)" = api ] && rc=1; fi
+  [ -f "$CONF_FILE" ] && [ "$(stat -c %a "$CONF_FILE" 2>/dev/null || stat -f %Lp "$CONF_FILE")" != 600 ] && say "WARN: $CONF_FILE 权限不是 600"
+  return $rc
+}
+
+cmd_check() {  # 快速只读检查（供 wk doctor）：不联网
+  local mode
+  mode=$(current_mode) || return 1
+  if [ "$mode" = api ]; then
+    key_require >/dev/null || { say "api 模式但本机没有 Key → agy 会启动失败；运行 agy-mode set-key 或 agy-mode sub"; return 1; }
+  fi
+  say "mode=$mode"
+}
+
+cmd_restore() {
+  local last
+  last=$(ls -1t "$BACKUP_DIR"/settings.*.json 2>/dev/null | head -n 1 || true)
+  [ -n "$last" ] || die "没有备份"
+  cp -p "$last" "$AGY_SETTINGS"
+  say "已用 $last 覆盖 $AGY_SETTINGS（当前模式: $(current_mode)）；需重启 agy / server 生效"
+}
+
+cmd_exec() {
+  [ "${1:-}" = "--" ] && shift
+  local bin k
+  bin=$(resolve_agy)
+  if [ "$(current_mode)" = api ]; then
+    k=$(key_require) || die "settings 处于 api 模式，但本机取不到 Key：先 'agy-mode set-key'，或 'agy-mode sub' 切回订阅"
+    export GEMINI_API_KEY="$k"
+    [ -n "$GOOGLE_GEMINI_BASE_URL" ] && export GOOGLE_GEMINI_BASE_URL
+    # 只在交互/print 启动时追加默认参数；子命令（server/usage/login…）原样透传
+    if [ -n "$API_DEFAULT_ARGS" ] && { [ $# -eq 0 ] || [ "${1#-}" != "$1" ]; }; then
+      # shellcheck disable=SC2086
+      set -- $API_DEFAULT_ARGS ${1+"$@"}
+    fi
+    [ -t 2 ] && printf '\033[33m[agy-mode] API 模式：本会话按 Gemini API Key 计费\033[0m\n' >&2
+  else
+    unset GEMINI_API_KEY
+  fi
+  exec "$bin" ${1+"$@"}
+}
+
+usage() { sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+
+cmd="${1:-status}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  api)         cmd_api "$@" ;;
+  sub)         cmd_sub "$@" ;;
+  set-key)     cmd_set_key "$@" ;;
+  forget-key)  cmd_forget_key ;;
+  status)      cmd_status ;;
+  doctor)      cmd_doctor ;;
+  check)       cmd_check ;;
+  restore)     cmd_restore ;;
+  usage)       agy_run usage ${1+"$@"} ;;
+  exec)        cmd_exec ${1+"$@"} ;;
+  -h|--help|help) usage ;;
+  *) usage; exit 2 ;;
+esac

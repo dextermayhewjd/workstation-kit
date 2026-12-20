@@ -5,10 +5,14 @@
 当用户要求**初始化新机、配置或排查 Deskflow / 剪贴板桥 / HHKB & Mac 快捷键 / 两地切换**时，请先读取本仓库专属 Skill：
 - [`.agents/skills/workstation-setup/SKILL.md`](.agents/skills/workstation-setup/SKILL.md)
 
+当用户要求**在 Antigravity CLI（agy）的订阅额度与自带 Gemini API Key 之间切换、替换 Key**时，读取：
+- [`.agents/skills/agy-mode/SKILL.md`](.agents/skills/agy-mode/SKILL.md)（Key 只存本机，严禁明文出现在对话/仓库）
+
 ---
 
 ## 核心入口
 
+- **统一入口 `wk`（优先使用）**：所有工具的操作都登记在各自的 `wk.actions` 里。Agent 先运行 `bin/wk list [关键词]` 找到操作 id，再用 `bin/wk run <id> [参数]` 执行；排障先跑 `bin/wk doctor`。类型为 `danger` 的操作必须先征得用户同意。
 - Linux 一键初始化（Ubuntu 24.04 GNOME Wayland）：`./bootstrap/linux.sh`
 - Mac 一键初始化（家里与公司通用）：`./bootstrap/mac.sh`
 - 人类阅读总索引：[`README.md`](README.md)
@@ -34,4 +38,4 @@
 | **`fredkeira-workstation`（家里）** | 有蓝牙（鼠标通道 3）、原方案为 **X11**（X11 下直接用 Deskflow 原生剪贴板，无需 `clip-bridge`） |
 
 - **安全红线**：严禁向仓库提交 TLS 私钥、证书、密码、个人环境变量或大体积源码包；仅 `tools/wayland-clip-bridge/mac-config.json` 因仓库为私有而内置局域网同步 Token，若仓库改为公开必须先轮换。
-- **维护习惯**：新增工具放 `tools/<工具名>/` 并保持脚本幂等；耗时超过 5 分钟定位的新坑沉淀到 `notes/` 并在 `README.md` 补索引。
+- **维护习惯**：新增工具用 `bin/wk new <工具名>` 生成骨架（放在 `tools/<工具名>/`），**必须**在其 `wk.actions` 里登记操作：标题写成「遇到什么情况：做什么」，只读检查的类型标为 `check`，破坏性操作标为 `danger`。脚本保持幂等；密钥和个人配置只放本机 `~/.config/<工具>/`，仓库里只放 `*.example` 模板；耗时超过 5 分钟定位的新坑沉淀到 `notes/` 并在 `README.md` 补索引。

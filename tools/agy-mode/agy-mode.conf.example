@@ -1,0 +1,31 @@
+# agy-mode 本地配置模板（可提交；不含任何密钥）
+# 安装时会被复制到 ~/.config/agy-mode/config（chmod 600，仅本机），之后只改那份。
+# 每次需要变的东西都集中在这里；API Key 本身不写在这里，用 `agy-mode set-key` 存进系统钥匙串。
+
+# --- Antigravity CLI ---
+# agy 的 settings.json 位置（Linux / macOS 默认相同）
+AGY_SETTINGS="$HOME/.gemini/antigravity-cli/settings.json"
+# 真正的 agy 可执行文件；留空 = 自动从 PATH 查找
+AGY_BIN=""
+
+# --- 切到 API 模式时写入 settings.json 的键（切回订阅时按原值恢复）---
+# 官方 BYOK 开关：modelProvider=gemini + 环境变量 GEMINI_API_KEY
+API_SETTINGS_JSON='{"modelProvider":"gemini"}'
+# API 模式下，交互/print 启动时自动追加的 agy 参数（控成本；子命令如 `agy server` 不追加）
+API_DEFAULT_ARGS="--effort medium"
+# 可选：自建/计量网关（Gemini 兼容），留空 = 直连 generativelanguage.googleapis.com；不要带 /v1
+GOOGLE_GEMINI_BASE_URL=""
+
+# --- Key 存放位置（只在本机）---
+# auto = macOS 用 Keychain；Linux 有 secret-tool 且有 D-Bus 会话时用 GNOME Keyring，否则用 600 权限文件
+KEY_BACKEND=auto          # auto | keychain | secret-tool | file
+KEY_FILE="$HOME/.config/agy-mode/gemini_api_key"   # 仅 file 后端使用；禁止放在 git 仓库内
+KEY_SERVICE="agy-mode"    # 钥匙串条目 service 名
+KEY_ACCOUNT="gemini"      # 钥匙串条目 account 名
+
+# --- 切换后共享 server 的处理 ---
+SERVER_RESTART=wait       # wait = 等进行中的对话跑完再重启 | force = 立即重启 | skip = 不动
+
+# --- 仅用于提示/核对（不参与逻辑）---
+GCP_PROJECT_ID=""         # AI Studio 里领取月度额度、生成 Key 的那个 GCP 项目
+BILLING_URL="https://aistudio.google.com/usage"

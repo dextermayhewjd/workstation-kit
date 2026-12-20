@@ -18,6 +18,7 @@ Unified workflow for running one HHKB Hybrid + MX Master 3S across Linux (Ubuntu
 
 | Task / Environment | Entrypoint |
 | :--- | :--- |
+| **Any task — find the right action first** | `bin/wk list <keyword>` → `bin/wk run <id>`; health overview `bin/wk doctor` (human users: just `wk`) |
 | New/existing Ubuntu host (X11 **or** Wayland) | Run `./bootstrap/linux.sh` — auto-detects session: X11 → Deskflow native clipboard, no `clip-bridge`; Wayland → `clip-bridge` + `enableClipboard=false`. Always resets Deskflow modifiers to default. `--check` = read-only report |
 | Deskflow modifier swap / clipboard flag drift | `./tools/kvm-deskflow-solaar/scripts/deskflow-config-guard.sh [--check] [--clipboard on\|off]` |
 | New or existing **macOS** client | Run `./bootstrap/mac.sh` (installs Deskflow + login item + Hammerspoon + VS Code bindings + `clip-bridge` LaunchAgent) |

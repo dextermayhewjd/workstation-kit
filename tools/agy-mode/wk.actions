@@ -1,0 +1,11 @@
+# 格式见 tools/_template/wk.actions
+@group Agy 订阅 / Gemini API Key
+agy.check    | any | check  | Agy 模式与 Key 一致（API 模式下本机必须有 Key）   | bin/agy-mode check
+agy.status   | any | action | 查看 Agy 当前是订阅还是 API Key 模式              | bin/agy-mode status
+agy.api      | any | action | 订阅快用完：切到 Gemini API Key（扣月度 Cloud 额度） | bin/agy-mode api
+agy.sub      | any | action | 订阅额度刷新：切回订阅                            | bin/agy-mode sub
+agy.usage    | any | action | 查看订阅剩余额度                                  | bin/agy-mode usage
+agy.set-key  | any | action | 填写 / 更换 Gemini API Key（输入不回显，只存本机） | bin/agy-mode set-key --verify
+agy.doctor   | any | action | Agy 自检（含 Key 真实连通测试）                   | bin/agy-mode doctor
+agy.install  | any | setup  | 安装 agy-mode（命令 + shell hook + 本地 config）  | ./install.sh
+agy.restore  | any | danger | settings.json 被改坏：用最近备份恢复              | bin/agy-mode restore

@@ -6,6 +6,19 @@
 
 ---
 
+## 只需记住一个命令：`wk`
+
+```bash
+wk              # 菜单：只列出本机适用的操作，输入编号或关键词（如「剪贴板」「api」「快捷键」）
+wk 剪贴板        # 直接搜索并执行
+wk doctor       # 一键体检：所有工具的只读检查，❌ 项附带修复入口
+wk new <工具名>  # 新增一类工具：生成骨架，在 wk.actions 里登记后自动出现在菜单
+```
+
+新机器上跑完 `bootstrap/*.sh` 会自动安装 `wk`；也可以在仓库里手动运行 `./bin/wk install`。每个工具的操作都登记在各自的 `tools/<工具>/wk.actions` 里，格式说明见 [`tools/_template/wk.actions`](tools/_template/wk.actions)。
+
+---
+
 ## 目录导航
 
 | 目录 / 模块 | 适用平台 | 内容说明 |
@@ -14,6 +27,7 @@
 | [`bootstrap/`](bootstrap/README.md) | Ubuntu / macOS | **新机一键初始化入口**（`linux.sh`、`mac.sh` 与 macOS `Brewfile`） |
 | [`tools/kvm-deskflow-solaar/`](tools/kvm-deskflow-solaar/README.md) | Linux (Ubuntu Wayland/X11) + macOS | **Deskflow 软 KVM + 看门狗 + Hammerspoon 快捷键 + Solaar**：一套 HHKB Hybrid + MX Master 3S 统一控制 Linux 与 Mac |
 | [`tools/wayland-clip-bridge/`](tools/wayland-clip-bridge/README.md) | Ubuntu 24.04 (GNOME 46 Wayland) + macOS | **GNOME Wayland 双向剪贴板桥**：走 Xwayland GTK3、无扩展无注销，补齐 GNOME 46 `InputCapture v1` 下 Deskflow 无法同步剪贴板的限制（支持文本与 Linux→Mac PNG 截图） |
+| [`tools/agy-mode/`](tools/agy-mode/README.md) + [`.agents/skills/agy-mode/`](.agents/skills/agy-mode/SKILL.md) | Linux + macOS | **Antigravity CLI 订阅 ⇄ Gemini API Key（BYOK）一键切换**：`agy-mode api` / `sub` / `set-key`；仓库只存脚本与模板，Key/config 只在本机 `~/.config/agy-mode` |
 | [`notes/`](notes/README.md) | Linux / macOS | 实战踩坑与排障备忘卡（20 条排障记录、Wayland 剪贴板/卡键、NVIDIA 避坑、Wi-Fi 延迟、HHKB 快捷键） |
 
 ---

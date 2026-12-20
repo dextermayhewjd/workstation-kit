@@ -1,0 +1,16 @@
+# 格式见 tools/_template/wk.actions
+@group 键鼠共享 Deskflow（Linux 端）
+kvm.status        | linux | check  | Deskflow 与看门狗服务在运行                        | systemctl --user is-active deskflow deskflow-watchdog
+kvm.guard-check   | linux | check  | Deskflow 修饰键为默认、剪贴板开关符合会话类型       | scripts/deskflow-config-guard.sh --check
+kvm.guard-fix     | linux | action | 修复 Mac 上快捷键错位 / Deskflow 剪贴板开关漂移     | scripts/deskflow-config-guard.sh
+kvm.restart       | linux | action | 鼠标移不到 Mac：重启 Deskflow                      | systemctl --user restart deskflow && sleep 2 && systemctl --user is-active deskflow
+kvm.logs          | linux | action | 查看 Deskflow 最近日志                             | journalctl --user -u deskflow -n 50 --no-pager
+kvm.autostart     | linux | setup  | 安装 Deskflow 开机自启 + 掉线看门狗                 | scripts/install-deskflow-autostart.sh
+
+@group Mac 快捷键 / Deskflow 客户端
+mac.hs-running    | mac   | check  | Hammerspoon 在运行（统一快捷键依赖它）             | pgrep -x Hammerspoon >/dev/null
+mac.deskflow      | mac   | check  | Deskflow 客户端在运行                              | pgrep -i deskflow >/dev/null
+mac.shortcuts     | mac   | setup  | 安装/更新 Mac 统一快捷键（Ctrl+C/V、终端 Ctrl+Shift+C/V） | scripts/mac-linux-style-shortcuts.sh
+mac.diagnose      | mac   | action | 快捷键 / Alt / Command 错乱：一键诊断               | scripts/mac-diagnose-shortcuts.sh
+mac.probe         | mac   | action | 快捷键错乱：实时按键抓包 15 秒                      | scripts/mac-diagnose-shortcuts.sh --probe
+mac.shortcuts-undo| mac   | danger | 撤销 Mac 统一快捷键                                | scripts/mac-linux-style-shortcuts.sh --undo
