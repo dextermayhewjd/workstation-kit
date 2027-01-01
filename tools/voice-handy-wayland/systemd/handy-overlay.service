@@ -1,0 +1,15 @@
+[Unit]
+Description=Handy XWayland Zero-Focus Multi-Monitor Floating Pill
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+Environment=GDK_BACKEND=x11
+Environment=HANDY_OVERLAY_SHORTCUT=__SHORTCUT_LABEL__
+ExecStart=/usr/bin/gjs __OVERLAY_SCRIPT__
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

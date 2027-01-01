@@ -1,0 +1,8 @@
+# 格式见 tools/_template/wk.actions
+@group 本地离线语音输入（Handy · Wayland CPU）
+voice.check      | linux-wayland | check  | 本地语音输入（Handy）配置与服务健康（防抢焦点 / 快捷键一致） | scripts/check.sh
+voice.setup      | linux-wayland | setup  | 安装/初始化本地离线语音（浮窗 + GNOME 快捷键 + Wayland 配置） | scripts/setup.sh
+voice.guard-fix  | linux-wayland | action | 修复语音快捷键无反应或转换时光标跳出输入框                  | scripts/setup.sh --fix-only
+voice.restart    | linux-wayland | action | 语音卡住或识别完不粘贴：重启 Handy 与浮窗                   | scripts/restart.sh
+voice.logs       | linux-wayland | action | 查看 Handy 与零焦点浮窗最近日志                             | scripts/logs.sh
+voice.uninstall  | linux-wayland | danger | 停用并卸载零焦点浮窗与 GNOME 语音快捷键（保留 Handy 本体）   | scripts/setup.sh --uninstall
