@@ -11,3 +11,4 @@
 | [deskflow-wayland-gnome.md](deskflow-wayland-gnome.md) | GNOME Wayland 下 Deskflow 最终可用组合、屏幕布局、断连/托盘/卡 Shift 等坑与兜底方案 |
 | [failure-log-2026-12-fred.md](failure-log-2026-12-fred.md) | 2026-12 在 `fred` 上配置 Deskflow + 剪贴板的 20 次失败（含 Stuck Shift 与 Mac 快捷键）、根因与后续办法 |
 | [macos-modifier-diagnostics.md](macos-modifier-diagnostics.md) | 真实报错原文指纹库 + macOS Alt / Command 修饰键异常一键自检与实时抓包方案（`wkCheck` / `wkProbe`） |
+| [handy-wayland-voice.md](handy-wayland-voice.md) | GNOME Wayland 纯 CPU 本地离线语音（Handy）：`keyboard_implementation=none` 与 `<Primary>`/`<Control>` 快捷键失效、`overlay_style=live` 抢输入框焦点、`wl-copy` 焦点闪烁、旧卡 Vulkan 失败锁 CPU 与 `ydotoold` 权限 |

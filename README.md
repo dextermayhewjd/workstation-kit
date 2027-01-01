@@ -28,7 +28,8 @@ wk new <工具名>  # 新增一类工具：生成骨架，在 wk.actions 里登�
 | [`tools/kvm-deskflow-solaar/`](tools/kvm-deskflow-solaar/README.md) | Linux (Ubuntu Wayland/X11) + macOS | **Deskflow 软 KVM + 看门狗 + Hammerspoon 快捷键 + Solaar**：一套 HHKB Hybrid + MX Master 3S 统一控制 Linux 与 Mac |
 | [`tools/wayland-clip-bridge/`](tools/wayland-clip-bridge/README.md) | Ubuntu 24.04 (GNOME 46 Wayland) + macOS | **GNOME Wayland 双向剪贴板桥**：走 Xwayland GTK3、无扩展无注销，补齐 GNOME 46 `InputCapture v1` 下 Deskflow 无法同步剪贴板的限制（支持文本与 Linux→Mac PNG 截图） |
 | [`tools/agy-mode/`](tools/agy-mode/README.md) + [`.agents/skills/agy-mode/`](.agents/skills/agy-mode/SKILL.md) | Linux + macOS | **Antigravity CLI 订阅 ⇄ Gemini API Key（BYOK）一键切换**：`agy-mode api` / `sub` / `set-key`；仓库只存脚本与模板，Key/config 只在本机 `~/.config/agy-mode` |
-| [`notes/`](notes/README.md) | Linux / macOS | 实战踩坑与排障备忘卡（20 条排障记录、Wayland 剪贴板/卡键、NVIDIA 避坑、Wi-Fi 延迟、HHKB 快捷键） |
+| [`tools/voice-handy-wayland/`](tools/voice-handy-wayland/README.md) | Linux (GNOME Wayland · 纯 CPU) | **无 GPU 本地离线语音输入（Handy + 零焦点浮窗 + ydotool）**：Cohere Transcribe 2 纯 CPU 离线转写（~0.3s）、XWayland 零焦点悬浮条防抢输入框光标、GNOME `Ctrl+Shift+K` 快捷键与一键体检 |
+| [`notes/`](notes/README.md) | Linux / macOS | 实战踩坑与排障备忘卡（20 条排障记录、Wayland 剪贴板/卡键/语音防抢焦点、NVIDIA 避坑、Wi-Fi 延迟、HHKB 快捷键） |
 
 ---
 
@@ -136,7 +137,9 @@ workstation-kit/
 │   ├── mac.sh                       # macOS 一键初始化（Deskflow + Hammerspoon + clip-bridge）
 │   └── Brewfile                     # macOS Homebrew 清单
 ├── tools/                           # 独立工具方案：1 个工具 = 1 个独立子目录
+│   ├── agy-mode/                    # Antigravity CLI 订阅 ⇄ Gemini API Key 切换
 │   ├── kvm-deskflow-solaar/         # Deskflow + 看门狗 + Hammerspoon 快捷键 + Solaar
+│   ├── voice-handy-wayland/         # GNOME Wayland 纯 CPU 离线语音输入（Handy + 零焦点浮窗）
 │   └── wayland-clip-bridge/         # GNOME 46 Wayland ↔ macOS 双向剪贴板桥
 └── notes/                           # 短平快的踩坑备忘卡（只记不想踩第二次的坑）
     ├── README.md
@@ -144,6 +147,7 @@ workstation-kit/
     ├── nvidia-wayland-and-clipboard.md
     ├── deskflow-wayland-gnome.md
     ├── failure-log-2026-12-fred.md
+    ├── handy-wayland-voice.md
     ├── macos-modifier-diagnostics.md
     ├── solaar-bluetooth-and-utf8.md
     └── hhkb-mac-shortcuts.md

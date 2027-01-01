@@ -1,0 +1,16 @@
+{
+  "_comment": "Recommended GNOME Wayland + CPU-only overrides applied by scripts/setup.sh to ~/.local/share/com.pais.handy/settings_store.json (no API keys or local paths).",
+  "keyboard_implementation": "none",
+  "overlay_style": "none",
+  "transcribe_accelerator": "cpu",
+  "typing_tool": "ydotool",
+  "paste_method": "shift_insert",
+  "paste_delay_ms": 60,
+  "paste_delay_after_ms": 500,
+  "clipboard_handling": "dont_modify",
+  "bindings": {
+    "transcribe": {
+      "current_binding": "ctrl+shift+k"
+    }
+  }
+}
